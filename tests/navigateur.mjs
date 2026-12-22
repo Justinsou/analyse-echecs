@@ -138,6 +138,12 @@ const essais = {
       assert.ok(r.y >= 0 && r.y + r.height <= 740.5, `${quoi} est visible au complet`);
     }
     await page.screenshot({ path: `${captures}/mobile-revue-longue.png`, fullPage: true });
+    // Du bas de la page, Avancer ramène la note du coup à l'écran.
+    await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+    await page.locator('.commandes-bas').getByRole('button', { name: 'Avancer' }).tap();
+    const titre = await page.locator('.carte-coup h2').boundingBox();
+    const plateau = await page.locator('.cadre-plateau').boundingBox();
+    assert.ok(titre.y >= plateau.y + plateau.height && titre.y < 740 - 80, 'la note du coup est visible après Avancer');
     assert.equal(await debordement(page), 0);
 
     await page.getByRole('button', { name: "Retour à l'accueil" }).tap();

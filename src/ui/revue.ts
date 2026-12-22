@@ -80,8 +80,8 @@ export function ecranRevue(options: OptionsRevue): Revue {
   const precedente = bouton('Erreur précédente', () => allerErreur(-1));
   const suivante = bouton('Erreur suivante', () => continuer(), 'principal');
   // Au téléphone, ces trois boutons restent sous le pouce. Le plateau et l'explication restent à l'écran.
-  const avantBas = bouton('Reculer', () => pas(-1));
-  const apresBas = bouton('Avancer', () => pas(1));
+  const avantBas = bouton('Reculer', () => (pas(-1), montrerCarte()));
+  const apresBas = bouton('Avancer', () => (pas(1), montrerCarte()));
   const suivanteBas = bouton('Erreur suivante', () => continuer(), 'principal');
 
   // ---------- panneau ----------
