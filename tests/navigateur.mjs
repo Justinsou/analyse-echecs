@@ -1,0 +1,162 @@
+// Parcours complet dans un vrai Chromium, avec le vrai moteur.
+// chess.com est remplacé par une réponse de test au même format, pour ne pas dépendre du réseau.
+// Usage : CHROMIUM=/chemin/vers/chromium npm run test:navigateur [dossier de captures]
+import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { chromium } from 'playwright-core';
+import { createServer, preview } from 'vite';
+
+const captures = process.argv[2] ?? 'captures';
+mkdirSync(captures, { recursive: true });
+const vite = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' });
+const { ARCHIVES, DECEMBRE } = await vite.ssrLoadModule('/tests/fixtures.ts');
+await vite.close();
+const serveur = await preview({ preview: { port: 4179 }, logLevel: 'error' });
+const base = 'http://localhost:4179/';
+const nav = await chromium.launch({ executablePath: process.env.CHROMIUM, args: ['--no-sandbox'] });
+
+const cors = { 'access-control-allow-origin': '*' };
+async function nouvelle(options = {}) {
+  const contexte = await nav.newContext({ locale: 'fr-CA', viewport: { width: 1280, height: 860 }, ...options });
+  const page = await contexte.newPage();
+  page.erreurs = [];
+  page.on('pageerror', (e) => page.erreurs.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && !/404|ERR_FAILED/.test(m.text()) && page.erreurs.push(m.text()));
+  await contexte.route('https://api.chess.com/**', (r) => {
+    const u = r.request().url();
+    if (u.includes('/inconnu/')) return r.fulfill({ status: 404, headers: cors, json: { code: 0, message: 'not found' } });
+    if (u.endsWith('/archives')) return r.fulfill({ headers: cors, json: ARCHIVES });
+    if (u.endsWith('/2026/12')) return r.fulfill({ headers: cors, json: DECEMBRE });
+    return r.fulfill({ headers: cors, json: { games: [] } });
+  });
+  return page;
+}
+const debordement = (page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+const analyseFinie = (page) => page.locator('.bilan').waitFor({ state: 'visible', timeout: 45_000 });
+
+const essais = {
+  async 'ordinateur : du nom à la première erreur'() {
+    const page = await nouvelle();
+    await page.goto(base);
+    await page.screenshot({ path: `${captures}/accueil.png` });
+    await page.getByRole('button', { name: 'Voir mes parties' }).click();
+    await page.getByText('Entre ton nom chess.com pour continuer.').waitFor();
+    await page.getByLabel('Ton nom chess.com').fill('inconnu');
+    await page.keyboard.press('Enter');
+    await page.getByText('chess.com ne trouve pas ce nom').waitFor();
+    assert.equal(await page.getByLabel('Ton nom chess.com').inputValue(), 'inconnu');
+    await page.screenshot({ path: `${captures}/accueil-erreur.png` });
+
+    await page.getByLabel('Ton nom chess.com').fill(' https://www.chess.com/member/Joueur-Test ');
+    await page.keyboard.press('Enter');
+    await page.getByRole('heading', { name: 'Parties de joueur-test' }).waitFor();
+    await page.locator('.ligne-partie').first().waitFor();
+    assert.equal(await page.locator('.ligne-partie').count(), 2);
+    await page.screenshot({ path: `${captures}/liste.png` });
+
+    await page.getByRole('button', { name: /Adversaire_A/ }).click();
+    await page.keyboard.press('ArrowRight');
+    await page.getByRole('heading', { name: '1. e4', exact: true }).waitFor();
+    await page.screenshot({ path: `${captures}/revue-en-cours.png` });
+    const debut = Date.now();
+    await analyseFinie(page);
+    console.log(`  analyse de 34 positions : ${((Date.now() - debut) / 1000).toFixed(1)} s`);
+    await page.keyboard.press('Home');
+    await page.getByRole('button', { name: 'Erreur suivante' }).click();
+    await page.locator('.carte-coup .meilleur').waitFor();
+    assert.ok(await page.locator('.cg-shapes line, .cg-shapes g').count(), 'la flèche du meilleur coup est là');
+    const carte = await page.locator('.carte-coup').innerText();
+    assert.match(carte, /Tes chances de gagner passent de \d+\s% à \d+\s%/);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${captures}/revue.png` });
+    await page.getByRole('button', { name: 'Voir la meilleure suite' }).click();
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${captures}/revue-suite.png` });
+    await page.getByRole('button', { name: 'Revenir à la partie' }).click();
+    await page.getByRole('button', { name: 'Ses erreurs' }).click();
+    assert.equal(await page.locator('.cg-wrap').evaluate((e) => e.classList.contains('orientation-white')), true);
+
+    await page.goBack();
+    await page.locator('.comptes, .etat:text("Aucune erreur")').first().waitFor();
+    await page.screenshot({ path: `${captures}/liste-apres.png` });
+    await page.reload();
+    await page.getByRole('button', { name: /Adversaire_A/ }).click();
+    await page.locator('.bilan').waitFor({ timeout: 1500 }); // relu de la mémoire, sans recalcul
+    await page.reload();
+    await page.getByRole('heading', { name: 'Contre Adversaire_A' }).waitFor(); // l'adresse suffit
+    assert.equal(await debordement(page), 0);
+    assert.deepEqual(page.erreurs, []);
+  },
+  async 'téléphone : exemple, PGN collé et mois vide'() {
+    const page = await nouvelle({ viewport: { width: 375, height: 740 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+    await page.goto(base);
+    await page.screenshot({ path: `${captures}/mobile-accueil.png` });
+    assert.equal(await debordement(page), 0);
+    await page.getByRole('button', { name: /L'Immortelle/ }).tap();
+    await page.getByText('Partie historique donnée en exemple.').waitFor();
+    await page.getByRole('button', { name: "Retour à l'accueil" }).tap(); // on quitte pendant le calcul
+    await page.getByRole('button', { name: /Toujours jeune/ }).tap();
+    await analyseFinie(page);
+    await page.getByRole('button', { name: 'Erreur suivante' }).tap();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${captures}/mobile-revue.png` });
+    await page.screenshot({ path: `${captures}/mobile-revue-longue.png`, fullPage: true });
+    assert.equal(await debordement(page), 0);
+
+    await page.getByRole('button', { name: "Retour à l'accueil" }).tap();
+    await page.getByText('Coller une partie jouée ailleurs').tap();
+    await page.getByLabel('Partie en format PGN').fill('pas une partie');
+    await page.getByRole('button', { name: 'Analyser cette partie' }).tap();
+    await page.getByText("Ce texte n'est pas une partie lisible").waitFor();
+    await page.getByLabel('Partie en format PGN').fill('1. f3 e5 2. g4 Qh4#');
+    await page.getByRole('button', { name: 'Analyser cette partie' }).tap();
+    await analyseFinie(page);
+    await page.getByRole('button', { name: 'Erreur suivante' }).tap();
+
+    await page.goto(`${base}?joueur=joueur-test`);
+    await page.getByRole('button', { name: 'Mois avant' }).tap();
+    await page.getByText('Aucune partie à analyser ce mois-ci').waitFor();
+    await page.getByRole('button', { name: 'Mois après' }).tap();
+    await page.locator('.ligne-partie').first().waitFor();
+    await page.screenshot({ path: `${captures}/mobile-liste.png` });
+    assert.equal(await debordement(page), 0);
+    assert.deepEqual(page.erreurs, []);
+  },
+};
+
+if (process.env.FICHIER) {
+  essais['fichier unique ouvert par double-clic'] = async () => {
+    const page = await nouvelle();
+    await page.goto(pathToFileURL(process.env.FICHIER).href);
+    await page.getByLabel('Ton nom chess.com').fill('joueur-test');
+    await page.keyboard.press('Enter');
+    await page.getByRole('button', { name: /Adversaire_A/ }).click();
+    await analyseFinie(page);
+    await page.getByRole('button', { name: 'Erreur suivante' }).click();
+    await page.screenshot({ path: `${captures}/fichier-unique.png` });
+    await page.goBack();
+    await page.locator('.comptes').first().waitFor();
+    assert.deepEqual(page.erreurs, []);
+  };
+}
+
+const seulement = process.env.SEULEMENT;
+if (seulement) for (const nom of Object.keys(essais)) if (!nom.includes(seulement)) delete essais[nom];
+
+let echecs = 0;
+await Promise.all(
+  Object.entries(essais).map(async ([nom, essai]) => {
+    try {
+      await essai();
+      console.log(`réussi : ${nom}`);
+    } catch (e) {
+      echecs++;
+      console.error(`ÉCHEC : ${nom}\n`, e);
+    }
+  }),
+);
+await nav.close();
+await serveur.close();
+process.exit(echecs ? 1 : 0);

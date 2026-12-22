@@ -1,0 +1,31 @@
+{
+  "name": "analyse-echecs",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Site gratuit qui analyse les parties chess.com dans le navigateur",
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "prepare-moteur": "node outils/copier-moteur.mjs",
+    "dev": "npm run prepare-moteur && vite",
+    "build": "npm run prepare-moteur && tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "fichier-unique": "UN_SEUL_FICHIER=1 npm run build && node outils/fichier-unique.mjs",
+    "test": "vitest run",
+    "test:navigateur": "node tests/navigateur.mjs"
+  },
+  "dependencies": {
+    "chess.js": "^1.4.0",
+    "chessground": "^9.2.1",
+    "stockfish": "^19.0.2"
+  },
+  "devDependencies": {
+    "@fontsource/instrument-sans": "^5.3.1",
+    "@fontsource/young-serif": "^5.3.1",
+    "@types/node": "^26.6.12",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}

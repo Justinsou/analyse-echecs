@@ -1,0 +1,52 @@
+/* Bois et feutre. Couleurs relevées sur la photo de pièces en bois de Randy Fath (Unsplash).
+   Le vert du feutre sert seulement au bon coup. */
+@font-face {
+  font-family: 'Young Serif';
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/young-serif/files/young-serif-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Instrument Sans';
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/instrument-sans/files/instrument-sans-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Instrument Sans';
+  font-weight: 600;
+  font-display: swap;
+  src: url('@fontsource/instrument-sans/files/instrument-sans-latin-600-normal.woff2') format('woff2');
+}
+:root {
+  color-scheme: dark;
+  --police-titre: 'Young Serif', Georgia, serif;
+  --police-texte: 'Instrument Sans', system-ui, sans-serif;
+  --graisse-titre: 400;
+  --fond: #15100d;
+  --surface: #241b15;
+  --surface-2: #33271e;
+  --texte: #f0e2d3;
+  --texte-doux: #c0a48c;
+  --trait: #dbbda72b;
+  --trait-champ: #dbbda78c;
+  --accent: #d99d69;
+  --accent-survol: #e6b184;
+  --sur-accent: #1d130c;
+  --focus: #9ed0b0;
+  --case-claire: #dcb892;
+  --case-foncee: #97633f;
+  --coord: #2a1a0f;
+  --dernier-coup: #e9c65a80;
+  --fleche: #1f6d4a;
+  --part-blancs: #f0e2d3;
+  --part-noirs: #3a2b20;
+  --revoir: #e8bd55;
+  --erreur: #f29a5c;
+  --grosse: #ff8478;
+  --rayon: 14px;
+  --rayon-petit: 8px;
+  --bon: #8fcfa9;
+  --cadre: #2a1c13;
+  --cadre-filet: #6b472d;
+}

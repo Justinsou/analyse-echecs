@@ -1,0 +1,98 @@
+// Garde les analyses et le dernier nom dans le navigateur du visiteur. Rien ne sort de l'appareil.
+import { PROFONDEUR, type Position } from './analyse.ts';
+import type { Evaluation, Niveau } from './evaluation.ts';
+
+const PREFIXE = 'analyse:2:';
+const NOM = 'dernier-nom';
+
+export interface AnalyseGardee {
+  positions: Position[];
+  /** Erreurs du joueur, pour la liste des parties. */
+  compte: Record<Niveau, number>;
+}
+
+interface Compacte {
+  /** Date de la dernière lecture ou écriture. */
+  t: number;
+  d: number;
+  p: [string, string][];
+  c: [number, number, number];
+}
+
+const ecrireEval = (e: Evaluation) =>
+  e.type === 'cp' ? `c${e.valeur}` : e.type === 'mat' ? `m${e.valeur}` : e.gagnant === 'white' ? 'w' : 'b';
+
+function lireEval(s: string): Evaluation {
+  if (s === 'w') return { type: 'mate', gagnant: 'white' };
+  if (s === 'b') return { type: 'mate', gagnant: 'black' };
+  return { type: s[0] === 'c' ? 'cp' : 'mat', valeur: Number(s.slice(1)) };
+}
+
+function coffre(): Storage | null {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null; // navigation privée ou stockage bloqué
+  }
+}
+
+export function lireAnalyse(id: string): AnalyseGardee | null {
+  try {
+    const brut = coffre()?.getItem(PREFIXE + id);
+    if (!brut) return null;
+    const v = JSON.parse(brut) as Compacte;
+    if (v.d < PROFONDEUR) return null;
+    return {
+      positions: v.p.map(([e, s]) => ({ evaluation: lireEval(e), suite: s ? s.split(' ') : [] })),
+      compte: { revoir: v.c[0], erreur: v.c[1], grosse: v.c[2] },
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function garderAnalyse(id: string, a: AnalyseGardee): void {
+  const c = coffre();
+  if (!c) return;
+  const valeur: Compacte = {
+    t: Date.now(),
+    d: PROFONDEUR,
+    p: a.positions.map((p) => [ecrireEval(p.evaluation), p.suite.join(' ')]),
+    c: [a.compte.revoir, a.compte.erreur, a.compte.grosse],
+  };
+  const texte = JSON.stringify(valeur);
+  for (let essai = 0; essai < 4; essai++) {
+    try {
+      c.setItem(PREFIXE + id, texte);
+      return;
+    } catch {
+      if (!libererPlace(c)) return;
+    }
+  }
+}
+
+/** Enlève le quart le plus ancien des analyses gardées. */
+function libererPlace(c: Storage): boolean {
+  const cles = Object.keys(c).filter((k) => k.startsWith(PREFIXE));
+  if (!cles.length) return false;
+  const age = (k: string) => Number(c.getItem(k)?.match(/"t":(\d+)/)?.[1] ?? 0);
+  cles.sort((a, b) => age(a) - age(b));
+  for (const k of cles.slice(0, Math.ceil(cles.length / 4))) c.removeItem(k);
+  return true;
+}
+
+export function lireNom(): string {
+  try {
+    return coffre()?.getItem(NOM) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function garderNom(nom: string): void {
+  try {
+    coffre()?.setItem(NOM, nom);
+  } catch {
+    /* tant pis : le nom sera à retaper */
+  }
+}

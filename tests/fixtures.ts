@@ -1,0 +1,40 @@
+// Réponse au même format que l'API de chess.com, relevé le 22 décembre 2026 sur une vraie réponse.
+// Les joueurs sont inventés et les coups viennent de parties historiques : ce sont des parties de test.
+import { EXEMPLES } from '../src/exemples.ts';
+
+const coups = (i: number) => EXEMPLES[i].pgn.split('\n\n')[1];
+
+/** Ajoute une horloge après chaque coup et répète le numéro pour les Noirs, comme le fait chess.com. */
+function facon(i: number, blancs: string, noirs: string): string {
+  const sans = coups(i).split(/\s+/).filter((m) => !/^\d+\.$/.test(m) && !/^(1-0|0-1|1\/2-1\/2)$/.test(m));
+  const texte = sans
+    .map((s, k) => `${Math.floor(k / 2) + 1}${k % 2 ? '...' : '.'} ${s} {[%clk 0:02:${String(59 - (k % 50)).padStart(2, '0')}.4]}`)
+    .join(' ');
+  return `[Event "Live Chess"]\n[Site "Chess.com"]\n[Date "2026.12.0${i + 1}"]\n[Round "-"]\n[White "${blancs}"]\n[Black "${noirs}"]\n[Result "1-0"]\n[CurrentPosition "8/8/8/8/8/8/8/8 b - -"]\n[ECOUrl "https://www.chess.com/openings/Test...4.Bg2-Bg7"]\n[TimeControl "600"]\n[Termination "${blancs} won by checkmate"]\n\n${texte} 1-0\n`;
+}
+
+const joueur = (username: string, rating: number, result: string) => ({ username, rating, result, uuid: 'x', '@id': 'x' });
+
+export const ARCHIVES = {
+  archives: ['2026/10', '2026/12'].map((m) => `https://api.chess.com/pub/player/joueur-test/games/${m}`),
+};
+
+export const DECEMBRE = {
+  games: [
+    {
+      url: 'https://www.chess.com/game/live/1', uuid: 'test-1', pgn: facon(0, 'Adversaire_A', 'Joueur-Test'),
+      time_control: '600', end_time: 1764612000, rated: true, time_class: 'rapid', rules: 'chess',
+      white: joueur('Adversaire_A', 812, 'win'), black: joueur('Joueur-Test', 790, 'checkmated'),
+    },
+    {
+      url: 'https://www.chess.com/game/live/2', uuid: 'test-2', pgn: facon(2, 'Joueur-Test', 'Adversaire_B'),
+      time_control: '180+2', end_time: 1764698400, rated: true, time_class: 'blitz', rules: 'chess',
+      white: joueur('Joueur-Test', 798, 'win'), black: joueur('Adversaire_B', 805, 'checkmated'),
+    },
+    {
+      url: 'https://www.chess.com/game/live/3', uuid: 'test-3', pgn: 'variante',
+      time_control: '180', end_time: 1764784800, rated: true, time_class: 'blitz', rules: 'chess960',
+      white: joueur('Joueur-Test', 800, 'win'), black: joueur('Adversaire_C', 700, 'resigned'),
+    },
+  ],
+};
