@@ -5,7 +5,7 @@ import type { IdFiche, Langue } from '../textes/index.ts';
 interface Liens {
   /** Thème des exercices de Lichess : https://lichess.org/training/themes (exercices sous licence CC0). */
   exercices: string;
-  lecture: Record<Langue, { site: string; adresse: string }>;
+  lecture: Partial<Record<Langue, { site: string; adresse: string }>>;
 }
 
 const OUVERTURE = {
@@ -18,6 +18,12 @@ const CONSEILS = {
 };
 const tactique = (adresse: string) => ({ fr: { site: 'Wikipédia', adresse }, en: CONSEILS.en });
 
+const STRATEGIE = { en: { site: 'Wikipedia', adresse: 'https://en.wikipedia.org/wiki/Chess_strategy' } };
+const wikipedia = (fr: string, en: string) => ({
+  fr: { site: 'Wikipédia', adresse: `https://fr.wikipedia.org/wiki/${fr}` },
+  en: { site: 'Wikipedia', adresse: `https://en.wikipedia.org/wiki/${en}` },
+});
+
 export const LIENS: Record<IdFiche, Liens> = {
   developpement: { exercices: 'opening', lecture: OUVERTURE },
   dame: { exercices: 'opening', lecture: OUVERTURE },
@@ -29,6 +35,13 @@ export const LIENS: Record<IdFiche, Liens> = {
   defenseur: { exercices: 'capturingDefender', lecture: tactique('https://fr.wikipedia.org/wiki/Tactique_%C3%A9chiqu%C3%A9enne') },
   menace: { exercices: 'defensiveMove', lecture: CONSEILS },
   matPermis: { exercices: 'defensiveMove', lecture: CONSEILS },
+  pionPasse: { exercices: 'advancedPawn', lecture: wikipedia('Finale_de_pions', 'Passed_pawn') },
+  colonneOuverte: { exercices: 'rookEndgame', lecture: STRATEGIE },
+  septieme: { exercices: 'rookEndgame', lecture: STRATEGIE },
+  paireDeFous: { exercices: 'bishopEndgame', lecture: STRATEGIE },
+  roi: { exercices: 'exposedKing', lecture: STRATEGIE },
+  temps: { exercices: 'opening', lecture: STRATEGIE },
+  roiActif: { exercices: 'pawnEndgame', lecture: wikipedia('Finale_de_pions', 'Chess_strategy') },
   matManque: { exercices: 'mateIn2', lecture: CONSEILS },
 };
 export const adresseExercices = (id: IdFiche) => `https://lichess.org/training/${LIENS[id].exercices}`;

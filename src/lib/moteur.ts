@@ -73,6 +73,32 @@ export class Moteur {
     return tache;
   }
 
+  /** Les `combien` meilleurs coups de la position, du meilleur au moins bon. */
+  comparer(fen: string, trait: Couleur, profondeur: number, combien: number): Promise<Reponse[]> {
+    const tache = this.#file.then(() => this.#comparer(fen, trait, profondeur, combien));
+    this.#file = tache.catch(() => {});
+    return tache;
+  }
+
+  async #comparer(fen: string, trait: Couleur, profondeur: number, combien: number): Promise<Reponse[]> {
+    await this.#pret;
+    const lignes: Reponse[] = [];
+    this.#canal.envoyer('ucinewgame');
+    this.#canal.envoyer(`setoption name MultiPV value ${combien}`);
+    try {
+      await this.#attendre('isready', (l) => l === 'readyok');
+      this.#canal.envoyer(`position fen ${fen}`);
+      await this.#attendre(`go depth ${profondeur}`, (l) => {
+        const r = lireInfo(l, trait);
+        if (r) lignes[Number(l.match(/ multipv (\d+)/)?.[1] ?? 1) - 1] = r;
+        return l.startsWith('bestmove');
+      });
+    } finally {
+      this.#canal.envoyer('setoption name MultiPV value 1');
+    }
+    return lignes.filter(Boolean);
+  }
+
   async #evaluer(fenDepart: string, coups: string[], trait: Couleur, profondeur: number): Promise<Reponse> {
     await this.#pret;
     const position = `position fen ${fenDepart}${coups.length ? ` moves ${coups.join(' ')}` : ''}`;

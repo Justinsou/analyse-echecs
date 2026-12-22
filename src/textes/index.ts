@@ -4,7 +4,7 @@ import { fr, type Textes } from './fr.ts';
 import type { Langue } from './types.ts';
 
 export type { IdFiche, Textes } from './fr.ts';
-export type { Cible, CoupADire, Fait, Langue, Sujet } from './types.ts';
+export type { Bascule, Cible, CoupADire, Fait, Langue, Sujet } from './types.ts';
 
 const TEXTES: Record<Langue, Textes> = { fr, en };
 let langue: Langue = 'fr';

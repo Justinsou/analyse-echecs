@@ -1,6 +1,9 @@
 import type { PieceSymbol } from 'chess.js';
 import type { Couleur } from '../lib/evaluation.ts';
 
+/** Ce qu'une erreur change dans la partie, d'après les chances de gagner avant et après. */
+export type Bascule = 'grosPerdu' | 'egalise' | 'renverse' | 'egalPerdu' | 'pire' | 'reste';
+
 export type Langue = 'fr' | 'en';
 
 /** À qui on parle : la personne elle-même, ou un des deux camps. */

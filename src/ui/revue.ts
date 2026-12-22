@@ -394,14 +394,14 @@ export function ecranRevue(options: OptionsRevue): Revue {
   function fiche(id: IdFiche | null): Node[] {
     if (!id) return [];
     const [titre, texte] = T().fiches[id];
-    const { site, adresse } = LIENS[id].lecture[langueActuelle()];
+    const lecture = LIENS[id].lecture[langueActuelle()];
     const lien = (texteLien: string, href: string) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, texteLien);
     const bloc = h(
       'details',
       { class: 'coller fiche', open: ficheOuverte === id },
       h('summary', {}, t.fiche(titre)),
       h('p', {}, texte),
-      h('p', { class: 'liens-fiche' }, lien(t.exercer, adresseExercices(id)), lien(t.lireSur(site), adresse)),
+      h('p', { class: 'liens-fiche' }, lien(t.exercer, adresseExercices(id)), lecture ? lien(t.lireSur(lecture.site), lecture.adresse) : null),
     ) as HTMLDetailsElement;
     bloc.addEventListener('toggle', () => {
       if (bloc.open && ficheOuverte !== id) bloc.scrollIntoView({ block: 'nearest' });
@@ -643,7 +643,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
           ...lignes.map((n) =>
             h('tr', {}, h('th', { scope: 'row' }, h('span', { class: 'nom-note' }, marqueNote(n), T().notes[n][1])), ...comptes.map((c) => h('td', { class: c[n] ? '' : 'zero' }, String(c[n])))),
           ),
-          h('tr', {}, h('th', { scope: 'row' }, t.lignePrecision), ...camps.map((c) => h('td', {}, a.precision[c] === null ? 'Aucune' : texteChances(a.precision[c])))),
+          h('tr', {}, h('th', { scope: 'row' }, t.lignePrecision), ...camps.map((c) => h('td', {}, a.precision[c] === null ? t.precisionVide : texteChances(a.precision[c])))),
         ),
       ),
     );
@@ -727,7 +727,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
       analyse = a;
       // On ne touche à la carte que si le coup affiché y gagne quelque chose.
       const m = a.menaces?.[demiCoup];
-      if (!avant && !suite && !essai && (m?.contre || m?.pour)) afficherCarte();
+      if (!avant && !suite && !essai && (m?.contre || m?.pour || m?.fait)) afficherCarte();
     },
     place: () => ({ demiCoup, vue }),
     echouer(message) {

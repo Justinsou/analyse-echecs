@@ -80,7 +80,7 @@ describe('explication d’une erreur', () => {
       apres: cp(-120, 'd7d5 h2h3 e7e5 f1g2'),
       tutoyer: true,
     });
-    expect(x.consequence).toBe("Tu pousses un pion de côté au lieu de jouer au centre. L'adversaire répond d5. Rien n'est perdu tout de suite, mais la position devient moins bonne.");
+    expect(x.consequence).toBe("Tu pousses un pion de côté au lieu de jouer au centre. L'adversaire répond d5. Rien n'est perdu tout de suite, mais la partie était égale et l'adversaire a maintenant l'avantage.");
     expect(x).toMatchObject({ gain: null, generale: true, fiche: 'centre' });
   });
   it("ne nomme pas les pièces quand la suite s'arrête en plein échange", () => {
@@ -147,7 +147,7 @@ describe('cas trouvés en relisant de vraies parties', () => {
       apres: cp(500, 'a2a3 b4a6 c1f4 d7d6'),
       tutoyer: true,
     });
-    expect(x.consequence).toBe("L'adversaire répond a3 et attaque le cavalier en b4. Rien n'est perdu tout de suite, mais la position devient moins bonne.");
+    expect(x.consequence).toBe("L'adversaire répond a3 et attaque le cavalier en b4. Rien n'est perdu tout de suite, mais l'avantage de l'adversaire est plus grand qu'avant.");
   });
   it('ne dit pas qu’une pièce clouée attaque', () => {
     // La tour blanche en e4 est clouée par le fou en b7 : elle ne peut pas quitter la diagonale du roi en h1.

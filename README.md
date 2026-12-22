@@ -8,17 +8,22 @@ Site gratuit qui montre à un joueur ses erreurs, partie par partie. Il entre so
 2. `src/lib/partie.ts` lit le PGN et prépare chaque position.
 3. `src/lib/moteur.ts` pilote Stockfish 19 (version lite, un seul fil) dans un Web Worker. Jusqu'à trois moteurs se partagent les positions.
 4. `src/lib/analyse.ts` évalue chaque position à profondeur 16, puis `src/lib/evaluation.ts` classe chaque coup.
-5. `src/lib/explication.ts` dit ce que fait le bon coup, donne au plus un conseil par partie, et dit ce que chaque erreur coûte, seulement avec des faits visibles dans la suite de Stockfish (mat, pièce prise, matériel perdu). Sinon, il cherche une menace ou un principe d'ouverture que le bon coup suivait. S'il ne trouve rien, il dit que la position devient moins bonne, sans inventer de raison.
+5. `src/lib/explication.ts` dit ce que fait le bon coup, donne au plus un conseil par partie, et dit ce que chaque erreur coûte, seulement avec des faits visibles dans la suite de Stockfish (mat, pièce prise, matériel perdu). Sinon, il cherche une menace, un principe d'ouverture ou un fait de position. S'il ne trouve rien, il dit seulement ce qui change dans la partie (« tu avais l'avantage et la partie est de nouveau égale »), sans inventer de raison.
 6. `src/lib/themes-lichess.ts` reconnaît trois tactiques dans la suite de Stockfish : la fourchette, l'attaque à la découverte et la prise d'un défenseur.
 7. `src/lib/menaces.ts` cherche ce que l'adversaire menace quand rien n'est perdu tout de suite. On passe le tour d'un joueur et on demande à Stockfish ce que l'autre gagnerait. Le site affiche l'analyse d'abord, et cherche les menaces ensuite.
-8. `src/lib/fiches.ts` relie une erreur à une courte fiche, avec un lien vers les exercices de Lichess et une page à lire. Les fiches sont écrites pour ce site.
-9. `src/lib/memoire.ts` garde les analyses dans le navigateur, pour ne pas les refaire.
+8. `src/lib/position.ts` cherche un fait de position quand il n'y a ni pièce perdue, ni tactique, ni menace : un pion passé, un pion du roi avancé trop tôt, une pièce chassée par un pion, une colonne ouverte. Avant de le dire, Stockfish compare les cinq meilleurs coups à profondeur 18. Le site se tait si le bon coup n'est plus bon, si le coup joué l'est presque autant, ou si un autre coup aussi bon n'a pas ce que le conseil vante.
+9. `src/lib/fiches.ts` relie une erreur à une courte fiche, avec un lien vers les exercices de Lichess et une page à lire. Les fiches sont écrites pour ce site.
+10. `src/lib/memoire.ts` garde les analyses dans le navigateur, pour ne pas les refaire.
 
 Un coup est signalé quand il fait baisser les chances de gagner : 5 points « À revoir », 10 points « Erreur », 15 points « Grosse erreur ». Les autres coups ont aussi une note : « Meilleur coup » (le choix du moteur), « Bon coup » (moins de 2 points perdus), « Correct » (moins de 5, ou un coup qui ne change rien parce que la partie est déjà jouée) et « Seul coup possible ». Pas de superlatif. Les formules et les seuils des erreurs viennent du code source public de Lichess. Une différence : un mat permis dans une partie déjà perdue n'est pas signalé. Les adresses sont en haut de `src/lib/evaluation.ts`.
 
 ## Langues
 
 Tous les textes sont dans `src/textes/`, en français et en anglais. La première visite suit la langue du navigateur, et le français quand ce n'est ni l'un ni l'autre. Le bouton en haut et en bas de la page change la langue, et le choix reste dans le navigateur. Un lien avec `?lang=en` ou `?lang=fr` ouvre le site dans cette langue. TypeScript refuse de construire le site s'il manque un texte dans une langue.
+
+## Vérifier les conseils
+
+Les conseils ont été relus un par un sur de vraies parties, dont des parties chess.com. Quatre types ont été retirés parce que le fait était vrai sans expliquer l'erreur : le pion isolé, les pions doublés, la tour adverse qui prend une colonne et le simple pion au centre. La relecture n'a pas été faite par un entraîneur.
 
 ## Commandes
 
@@ -55,6 +60,7 @@ Le code est sous licence GPL 3.0 ou plus récente. Voir `LICENSE`. Un seul fichi
 
 * [Stockfish.js](https://github.com/nmrugg/stockfish.js) : GPL 3.0
 * [Chessground](https://github.com/lichess-org/chessground) : GPL 3.0 ou plus récente
+* Les faits de position reprennent des idées courantes d'échecs, réécrites pour ce site. Quatre projets libres ont aidé à choisir lesquelles : chess-review (AGPL 3.0), open-chess, Luft et cara (GPL 3.0). Aucun code ni texte n'en vient.
 * Exercices de Lichess : le site y mène par un lien, il ne les copie pas
 * chess.js : BSD 2 clauses
 * Polices Young Serif et Instrument Sans : SIL Open Font License 1.1

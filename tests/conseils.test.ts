@@ -30,6 +30,11 @@ describe('trois tactiques reconnues dans une suite', () => {
     const fen = 'r1bqk2r/pppp1ppp/2n1pn2/8/1bB1P3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 6 5';
     expect(chercherTheme(fen, 'a2a3 b4c3 d2c3 f6e4 d1e2'.split(' '), 'b')).toMatchObject({ nom: 'defenseur', prise: 'n', protegee: { piece: 'p', case: 'e4' } });
   });
+  it('nomme la pièce vraiment attaquée quand une autre se cachait derrière', () => {
+    // Vraie partie : 31. Tg4 Cb6 ouvre la ligne du fou c8 vers la tour g4, et pas vers le pion h3 caché derrière.
+    const fen = 'r1b5/3n4/p2k4/4p3/p1p5/2P3RP/B1P1N3/2K2n2 w - - 1 31';
+    expect(chercherTheme(fen, 'g3g4 d7b6 g4g1 c8h3 g1h1 h3g2 h1h6 d6c5'.split(' '), 'b')).toMatchObject({ nom: 'decouverte', cible: { piece: 'r', case: 'g4' } });
+  });
   it('ne voit rien dans un échange simple', () => {
     expect(chercherTheme('rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', 'f2f3 e7e5 d2d4 d5e4 d4e5 d8d1 e1d1'.split(' '), 'b')).toBeNull();
   });
@@ -46,6 +51,11 @@ describe('menaces', () => {
     expect(phraseMenace({ suite: ['h5f7'], mat: 1 }, berger, 'w')).toBe('menace de faire mat avec Dxf7#');
     const fen = 'r1b2rk1/1p1p2pp/2n1pp2/p1q5/8/3B1R2/P1P3PP/2NRQ2K b - - 3 23';
     expect(phraseMenace({ suite: ['f3g3'], mat: null }, fen, 'w')).toBeNull();
+  });
+  it('se tait sur un mat trop lointain pour aider', () => {
+    const berger = lirePgn('1. e4 e5 2. Qh5 Nc6 3. Bc4').coups.at(-1)!.fen;
+    expect(phraseMenace({ suite: ['h5f7'], mat: 5 }, berger, 'w')).toMatch(/mat en 5 coups/);
+    expect(phraseMenace({ suite: ['h5f7'], mat: 6 }, berger, 'w')).toBeNull();
   });
   it('remplace la phrase générale, dans les deux langues', () => {
     const demande = {
@@ -66,10 +76,12 @@ describe('menaces', () => {
 });
 
 describe('fiches', () => {
-  it('chaque fiche mène à une page de Lichess et à une lecture dans chaque langue', () => {
+  it('chaque fiche mène à une page de Lichess, et à une lecture dans la bonne langue', () => {
     for (const id of Object.keys(LIENS) as (keyof typeof LIENS)[]) {
       expect(adresseExercices(id)).toMatch(/^https:\/\/lichess\.org\/training\/[a-zA-Z0-9]+$/);
-      for (const l of ['fr', 'en'] as const) expect(JSON.stringify(LIENS[id])).toContain(`https://${l}.wiki`);
+      // En français, on n'a pas trouvé de bonne page pour chaque sujet. Le lien doit alors manquer, pas mener ailleurs.
+      expect(LIENS[id].lecture.en?.adresse).toMatch(/^https:\/\/en\.wiki/);
+      expect(LIENS[id].lecture.fr?.adresse ?? 'https://fr.wiki').toMatch(/^https:\/\/fr\.wiki/);
     }
   });
 });

@@ -3,9 +3,10 @@
 import { Chess, type Move, type PieceSymbol, type Square } from 'chess.js';
 import type { Analyse, Position } from './analyse.ts';
 import { chances, type Couleur } from './evaluation.ts';
-import { T, type Cible, type Fait, type IdFiche, type Sujet } from '../textes/index.ts';
+import { T, type Bascule, type Cible, type Fait, type IdFiche, type Sujet } from '../textes/index.ts';
 import { phraseMenace, type MenacesDuCoup } from './menaces.ts';
 import type { PartieLue } from './partie.ts';
+import { DU_COUP_JOUE } from './position.ts';
 import { chercherTheme, type Theme } from './themes-lichess.ts';
 
 export const VALEURS: Record<PieceSymbol, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
@@ -311,18 +312,27 @@ export function expliquer(demande: Demande): Explication {
   const dejaDite = !!meilleurUci && lireFaits(fenAvant, meilleurUci).slice(0, 2).some((f) => f.quoi === 'attaque' && f.cible.case === visee);
   const menacePour = demande.menaces?.pour && meilleurUci && !dejaDite ? phraseMenace(demande.menaces.pour, apresCoup(fenAvant, meilleurUci), camp) : null;
   const plus = (pour && direTheme(pour, fourchetteDite(pour, meilleurUci ? lireFaits(fenAvant, meilleurUci).slice(0, 2) : []))) ?? (menacePour && T().idees.bonCoupMenace(menacePour));
+  // Encore rien : un fait de position, puis ce qui change dans la partie.
+  const [chancesAvant, chancesApres] = [chances(avant.evaluation, couleur), chances(apres.evaluation, couleur)];
+  const position = !idee && !plus && !plusDeRoque ? (demande.menaces?.fait ?? null) : null;
+  const fait = position && T().idees.position(position, qui);
+  const duCoup = !!position && DU_COUP_JOUE.has(position.quoi);
+  const apresLaReponse = position?.quoi === 'pionLaisse' || position?.quoi === 'chasse';
+  const gainDit = plus ?? (duCoup ? null : fait);
   const calme = malJouer && malJouer.points + echange >= 0 && malJouer.points >= 0 && malJouer.alaFin >= 0;
   return {
     ...fin,
     generale: true,
-    gain: plus ? phrases(meilleurUci && direEffet(fenAvant, meilleurUci), plus) : null,
-    fiche: idee?.fiche ?? (plusDeRoque ? 'roque' : pour ? FICHE_DU_THEME[pour.nom] : plus ? 'menace' : null),
+    gain: gainDit ? phrases(meilleurUci && !seSuffit(position?.quoi) && direEffet(fenAvant, meilleurUci), gainDit) : null,
+    fiche: idee?.fiche ?? position?.fiche ?? (plusDeRoque ? 'roque' : pour ? FICHE_DU_THEME[pour.nom] : plus ? 'menace' : null),
     consequence: phrases(
       plusDeRoque,
       idee?.avant,
+      duCoup && !apresLaReponse && fait,
       idee?.reponse ?? debut,
       idee?.apres,
-      idee?.reponse || idee?.apres ? null : calme ? (prise ? t.rienPerduAuBout : t.rienPerdu) : t.moinsBonne,
+      duCoup && apresLaReponse && fait,
+      idee?.reponse || idee?.apres || apresLaReponse ? null : calme ? t.rienPerdu(!!prise, qui, basculeDe(chancesAvant, chancesApres)) : t.moinsBonne,
     ),
   };
 }
@@ -343,6 +353,18 @@ export function expliquerCoupDe(partie: PartieLue, a: Analyse, n: number, tutoye
     sorties: new Set(partie.coups.slice(0, n - 1).flatMap((x) => (x.couleur === c.couleur ? [x.uci.slice(2, 4)] : []))),
     menaces: a.menaces?.[n],
   });
+}
+
+/** Ces phrases disent déjà tout ce que fait le bon coup. */
+const seSuffit = (quoi?: string) => quoi === 'attaquerCentre';
+
+/** Où en était la partie, et où elle en est. Sous 44 % l'adversaire est devant, au-dessus de 56 % c'est ce joueur. */
+export function basculeDe(avant: number, apres: number): Bascule | null {
+  const zone = (x: number) => (x < 44 ? 'derriere' : x <= 56 ? 'egal' : 'devant');
+  const [a, b] = [zone(avant), zone(apres)];
+  if (a === 'devant') return b === 'devant' ? 'reste' : b === 'egal' ? (avant >= 70 ? 'grosPerdu' : 'egalise') : 'renverse';
+  if (b !== 'derriere') return null;
+  return a === 'egal' ? 'egalPerdu' : 'pire';
 }
 
 const phrases = (...p: (string | null | undefined | false)[]) => p.filter(Boolean).join(' ');

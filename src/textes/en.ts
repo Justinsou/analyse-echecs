@@ -1,8 +1,9 @@
 // Every text on the site, in English. Same shape as `fr.ts`: TypeScript refuses a missing key.
 import type { PieceSymbol } from 'chess.js';
 import type { Couleur } from '../lib/evaluation.ts';
+import type { Conseil } from '../lib/position.ts';
 import type { Textes } from './fr.ts';
-import type { Cible, CoupADire, Fait, Sujet } from './types.ts';
+import type { Bascule, Cible, CoupADire, Fait, Sujet } from './types.ts';
 
 const NAMES: Record<PieceSymbol, string> = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' };
 const the = (p: PieceSymbol) => `the ${NAMES[p]}`;
@@ -55,6 +56,43 @@ function list(pieces: PieceSymbol[]): string {
 const against = (p: PieceSymbol[]) => (p.length ? ` for ${list(p)}` : '');
 const then = (move: string, later: boolean) => (later ? `Then ${move}` : move);
 const chances = (who: Sujet) => (who === 'tu' ? 'Your winning chances' : `${side(who)}'s winning chances`);
+
+function shifted(b: Bascule, who: Sujet): string {
+  const had = v(who, 'had', 'had');
+  return {
+    grosPerdu: `${who === 'tu' ? 'your' : `${side(who)}'s`} big advantage is almost gone`,
+    egalise: `${had} the advantage and the game is even again`,
+    renverse: `${had} the advantage, and now the opponent has it`,
+    egalPerdu: 'the game was even and the opponent now has the advantage',
+    pire: "the opponent's advantage is bigger than before",
+    reste: `${who === 'tu' ? 'your' : `${side(who)}'s`} advantage is smaller than before`,
+  }[b];
+}
+
+function sayPosition(c: Conseil, who: Sujet): string {
+  const you = who === 'tu';
+  const your = you ? 'your' : `${side(who)}'s`;
+  const name = you ? 'you' : side(who);
+  switch (c.quoi) {
+    case 'pionLaisse': return 'Nothing was defending that pawn.';
+    case 'pionLibre': return 'Nothing was defending that pawn.';
+    case 'chasse': return `That piece has to move, and ${v(who, 'lose', 'loses')} a move.`;
+    case 'chasser': return `The opponent has to move that piece, and ${v(who, 'gain', 'gains')} a move.`;
+    case 'pionPasseAdverse': return `This move gives the opponent a passed pawn on ${c.case}: no pawn can stop it any more.`;
+    case 'pousserPasse': return `This move pushes ${your} passed pawn, which no enemy pawn can stop.`;
+    case 'creerPasse': return `This move gives ${name} a passed pawn, which no enemy pawn can stop.`;
+    case 'bloquerPasse': return `This move blocks the opponent's passed pawn on ${c.case}.`;
+    case 'roiDecouvert': return `${cap(v(who, 'push', 'pushes'))} a pawn that was protecting ${you ? 'your' : 'the'} king.`;
+    case 'septieme': return `This move brings ${your} rook into the enemy camp, on the second to last rank.`;
+    case 'colonneOuverte': return `This move puts ${your} rook on the ${c.colonne}-file, which has no pawns left.`;
+    case 'retard': return `The opponent already has ${c.lui} knights and bishops out, and ${v(who, 'have', 'has')} ${c.moi || 'none'}.`;
+    case 'attaquerCentre': return `This move pushes a pawn in the centre and attacks the pawn on ${c.case}.`;
+    case 'roiActif': return 'Without queens, the king becomes a strong piece. This move brings it closer to the centre.';
+    case 'paireDeFous': return `${cap(v(who, 'trade', 'trades'))} a bishop for a knight. The opponent keeps both bishops, and ${v(who, 'have', 'has')} only one.`;
+    case 'meilleureCase': return `On ${c.vers}, ${the(c.piece)} has ${c.m} safe squares to go to. On ${c.de}, it has ${c.n || 'none'}.`;
+    case 'echanger': return `${cap(v(who, 'have', 'has'))} more material. Trading pieces makes the game simpler.`;
+  }
+}
 
 export const en: Textes = {
   code: 'en-CA',
@@ -211,6 +249,7 @@ export const en: Textes = {
     lui: 'Them',
     tableau: 'Number of moves with each rating, for each player',
     lignePrecision: 'Accuracy',
+    precisionVide: 'None',
     courbe: (who) => `${chances(who)} during the game`,
     avancement: 'Analysis progress',
     preparation: 'Getting the analysis ready',
@@ -305,8 +344,7 @@ export const en: Textes = {
     reprendPasTout: (who) => `${cap(v(who, "don't win back", "doesn't win back"))} everything the other player just took.`,
     rateGain: (who) => `${cap(v(who, 'miss', 'misses'))} a chance to win material.`,
     plusDeRoque: (who) => `${cap(v(who, 'can no longer', 'can no longer'))} castle.`,
-    rienPerdu: 'Nothing is lost right away, but the position gets worse.',
-    rienPerduAuBout: 'By the end of the line nothing is lost, but the position gets worse.',
+    rienPerdu: (atTheEnd, who, shift) => `${atTheEnd ? 'By the end of the line nothing is lost' : 'Nothing is lost right away'}, but ${shift ? shifted(shift, who) : 'the position gets worse'}.`,
     moinsBonne: 'The position gets worse according to Stockfish.',
   },
 
@@ -332,6 +370,7 @@ export const en: Textes = {
     dameTot: (who) => `${cap(v(who, 'bring', 'brings'))} the queen out while other pieces are still waiting.`,
     pionInutile: (who) => `${cap(v(who, 'push', 'pushes'))} a pawn instead of bringing out a piece.`,
     pionCentre: (who) => `${cap(v(who, 'push', 'pushes'))} a side pawn instead of playing in the centre.`,
+    position: sayPosition,
     pieceRejouee: (who, piece) => `${cap(v(who, 'move', 'moves'))} ${the(piece)} again instead of bringing out another piece.`,
   },
 
@@ -352,6 +391,13 @@ export const en: Textes = {
     defenseur: ['take the defender', 'When one piece protects another, you can take the one doing the protecting. The other piece is then left undefended. Ask yourself which of your pieces is doing all the work.'],
     menace: ['what the other player wants', 'After each of their moves, ask yourself what they would play if you skipped your turn. If they win something, deal with it first, or find a stronger threat.'],
     matPermis: ["the other player's checks", 'Before you move, look at every check the other player will be able to give, even the ones that look silly. Keep a square where your king can escape.'],
+    pionPasse: ['the passed pawn', "No enemy pawn can stop it any more, either in front of it or on the files next to it. Push yours when it's safe. Block the other player's with a piece."],
+    colonneOuverte: ['the open file', "This is a file with no pawns on it. A rook placed there sees far and can get into the enemy camp. When a file opens, ask yourself who will put a rook on it first."],
+    septieme: ['the rook in the enemy camp', "On the second to last rank, your rook attacks the pawns that haven't moved yet and bothers the king. Look for an open file to bring it there."],
+    paireDeFous: ['the two bishops', "Together, your two bishops cover the light squares and the dark squares. Don't give up a bishop for a knight without a reason, especially when the other player keeps theirs."],
+    roi: ['the pawns in front of your king', 'After castling, the pawns in front of your king protect it. A pawn never moves back, so push them only when you have a good reason.'],
+    temps: ['gaining a move', 'When a pawn attacks a piece, that piece has to move. Meanwhile, the other player goes on with their plan. Before you place a piece, check whether a pawn can chase it away.'],
+    roiActif: ['the king in the endgame', "When few pieces are left, the king is less likely to be mated. Bring it closer to the centre to help your pawns and attack the other player's."],
     matManque: ['look for checkmate', "When the other king is exposed, look at all your checks first, one by one, then at the replies. There are often only one or two, so it's easy to calculate."],
   },
 };

@@ -2,6 +2,7 @@
 import { PROFONDEUR, type Position } from './analyse.ts';
 import type { Evaluation, Niveau } from './evaluation.ts';
 import type { Menace, MenacesDuCoup } from './menaces.ts';
+import type { Conseil } from './position.ts';
 
 const PREFIXE = 'analyse:2:';
 const NOM = 'dernier-nom';
@@ -20,8 +21,8 @@ interface Compacte {
   d: number;
   p: [string, string][];
   c: [number, number, number];
-  /** Menaces : demi-coup, contre, pour. Une menace s'écrit « 3 e2e4 e7e5 », et « 0 » veut dire que ce n'est pas un mat. */
-  m?: [number, string, string][];
+  /** Menaces : demi-coup, contre, pour, fait de position. Une menace s'écrit « 3 e2e4 e7e5 », et « 0 » veut dire que ce n'est pas un mat. */
+  m2?: [number, string, string, (Conseil | null)?][];
 }
 
 const ecrireMenace = (m: Menace | null) => (m ? [m.mat ?? 0, ...m.suite].join(' ') : '');
@@ -56,7 +57,7 @@ export function lireAnalyse(id: string): AnalyseGardee | null {
     return {
       positions: v.p.map(([e, s]) => ({ evaluation: lireEval(e), suite: s ? s.split(' ') : [] })),
       compte: { revoir: v.c[0], erreur: v.c[1], grosse: v.c[2] },
-      menaces: v.m && Object.fromEntries(v.m.map(([n, c, p]) => [n, { contre: lireMenace(c), pour: lireMenace(p) }])),
+      menaces: v.m2 && Object.fromEntries(v.m2.map(([n, c, p, fait]) => [n, { contre: lireMenace(c), pour: lireMenace(p), fait: fait ?? null }])),
     };
   } catch {
     return null;
@@ -71,7 +72,7 @@ export function garderAnalyse(id: string, a: AnalyseGardee): void {
     d: PROFONDEUR,
     p: a.positions.map((p) => [ecrireEval(p.evaluation), p.suite.join(' ')]),
     c: [a.compte.revoir, a.compte.erreur, a.compte.grosse],
-    m: a.menaces && Object.entries(a.menaces).map(([n, x]) => [Number(n), ecrireMenace(x.contre), ecrireMenace(x.pour)]),
+    m2: a.menaces && Object.entries(a.menaces).map(([n, x]) => [Number(n), ecrireMenace(x.contre), ecrireMenace(x.pour), x.fait ?? undefined]),
   };
   const texte = JSON.stringify(valeur);
   for (let essai = 0; essai < 4; essai++) {

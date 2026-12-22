@@ -1,7 +1,8 @@
 // Tous les textes du site en français. `en.ts` a la même forme, et TypeScript refuse une clé oubliée.
 import type { PieceSymbol } from 'chess.js';
 import type { Couleur } from '../lib/evaluation.ts';
-import type { Cible, CoupADire, Fait, Sujet } from './types.ts';
+import type { Conseil } from '../lib/position.ts';
+import type { Bascule, Cible, CoupADire, Fait, Sujet } from './types.ts';
 
 const NOMS: Record<PieceSymbol, [string, string]> = {
   k: ['roi', 'le'],
@@ -223,6 +224,7 @@ export const fr = {
     lui: "L'autre",
     tableau: 'Nombre de coups de chaque note, pour chaque joueur',
     lignePrecision: 'Précision',
+    precisionVide: 'Aucune',
     courbe: (qui: Sujet) => `${qui === 'tu' ? 'Tes chances de gagner' : `Les chances de gagner des ${qui === 'white' ? 'Blancs' : 'Noirs'}`} pendant la partie`,
     avancement: "Avancement de l'analyse",
     preparation: "Préparation de l'analyse",
@@ -324,8 +326,9 @@ export const fr = {
     reprendPasTout: (qui: Sujet) => `${maj(v(qui, 'ne reprends pas tout', 'ne reprennent pas tout'))} ce que l'autre vient de prendre.`,
     rateGain: (qui: Sujet) => `${maj(v(qui, 'rates', 'ratent'))} un gain.`,
     plusDeRoque: (qui: Sujet) => `${maj(v(qui, 'ne peux plus', 'ne peuvent plus'))} roquer.`,
-    rienPerdu: "Rien n'est perdu tout de suite, mais la position devient moins bonne.",
-    rienPerduAuBout: "Au bout de la suite, rien n'est perdu, mais la position devient moins bonne.",
+    /** Quand rien ne se perd : ce qui change dans la partie. Null quand on ne sait pas dire mieux. */
+    rienPerdu: (auBout: boolean, qui: Sujet, bilan: Bascule | null) =>
+      `${auBout ? "Au bout de la suite, rien n'est perdu" : "Rien n'est perdu tout de suite"}, mais ${bilan ? basculer(bilan, qui) : 'la position devient moins bonne'}.`,
     moinsBonne: 'La position devient moins bonne selon Stockfish.',
   },
 
@@ -354,6 +357,7 @@ export const fr = {
     dameTot: (qui: Sujet) => `${maj(v(qui, 'sors', 'sortent'))} la dame alors qu'il reste d'autres pièces à sortir.`,
     pionInutile: (qui: Sujet) => `${maj(v(qui, 'pousses', 'poussent'))} un pion au lieu de sortir une pièce.`,
     pionCentre: (qui: Sujet) => `${maj(v(qui, 'pousses', 'poussent'))} un pion de côté au lieu de jouer au centre.`,
+    position: direPosition,
     pieceRejouee: (qui: Sujet, piece: PieceSymbol) => `${maj(v(qui, 'rejoues', 'rejouent'))} ${le(piece)} déjà sorti au lieu de sortir une autre pièce.`,
   },
 
@@ -376,13 +380,58 @@ export const fr = {
     menace: ["ce que l'autre veut faire", "Après chaque coup de l'autre, demande-toi ce qu'il jouerait si tu passais ton tour. S'il gagne quelque chose, règle ça d'abord, ou trouve une menace plus forte."],
     matPermis: ["les échecs de l'autre", "Avant de jouer, regarde tous les échecs que l'autre pourra donner, même ceux qui ont l'air ridicules. Garde une case où ton roi peut s'enfuir."],
     matManque: ['chercher le mat', "Quand le roi de l'autre est à découvert, regarde d'abord tous tes échecs, un par un, puis ses réponses. Il n'en a souvent qu'une ou deux, alors c'est facile à calculer."],
+    pionPasse: ['le pion passé', "Aucun pion adverse ne peut plus l'arrêter, ni devant lui, ni sur les colonnes voisines. Fais avancer le tien quand c'est sûr. Bloque celui de l'autre avec une pièce."],
+    colonneOuverte: ['la colonne ouverte', "C'est une colonne sans aucun pion. Une tour placée là voit loin et peut entrer dans le camp de l'autre. Quand une colonne s'ouvre, demande-toi qui y mettra une tour en premier."],
+    septieme: ["la tour dans le camp de l'autre", "Sur l'avant-dernière rangée, ta tour attaque les pions qui n'ont pas encore bougé et gêne le roi. Cherche une colonne ouverte pour l'y amener."],
+    paireDeFous: ['les deux fous', "Ensemble, tes deux fous couvrent les cases blanches et les cases noires. Ne donne pas un fou contre un cavalier sans raison, surtout quand l'autre garde les siens."],
+    roi: ['les pions devant ton roi', "Après le roque, les pions devant ton roi le protègent. Un pion ne recule jamais, alors ne les avance que si tu as une bonne raison."],
+    temps: ['gagner un coup', "Quand un pion attaque une pièce, elle doit bouger. Pendant ce temps, l'autre avance son plan. Avant de placer une pièce, regarde si un pion peut la chasser."],
+    roiActif: ['le roi en finale', "Quand il reste peu de pièces, le roi risque moins de se faire mater. Rapproche-le du centre pour aider tes pions et attaquer ceux de l'autre."],
   } as Record<IdFiche, [string, string]>,
 };
+
+function basculer(b: Bascule, qui: Sujet): string {
+  const [avais, garde, son] = [v(qui, 'avais', 'avaient'), v(qui, 'gardes', 'gardent'), qui === 'tu' ? 'ton' : 'leur'];
+  return {
+    grosPerdu: `${son} gros avantage a presque disparu`,
+    egalise: `${avais} l'avantage et la partie est de nouveau égale`,
+    renverse: `${avais} l'avantage, et c'est maintenant l'adversaire qui l'a`,
+    egalPerdu: "la partie était égale et l'adversaire a maintenant l'avantage",
+    pire: "l'avantage de l'adversaire est plus grand qu'avant",
+    reste: `${garde} un avantage plus petit qu'avant`,
+  }[b];
+}
+
+/** Un fait de position. Le coup de l'adversaire ou l'effet du bon coup vient d'être dit juste avant. */
+function direPosition(c: Conseil, qui: Sujet): string {
+  const tu = qui === 'tu';
+  const [ton, ta] = tu ? ['ton', 'ta'] : ['leur', 'leur'];
+  switch (c.quoi) {
+    case 'pionLaisse': return 'Rien ne défendait ce pion.';
+    case 'pionLibre': return 'Rien ne défendait ce pion.';
+    case 'chasse': return `Cette pièce doit bouger, et ${v(qui, 'perds', 'perdent')} un coup.`;
+    case 'chasser': return `L'adversaire doit bouger cette pièce, et ${v(qui, 'gagnes', 'gagnent')} un coup.`;
+    case 'pionPasseAdverse': return `Ce coup donne un pion passé à l'adversaire en ${c.case} : aucun pion ne peut plus l'arrêter.`;
+    case 'pousserPasse': return `Ce coup avance ${ton} pion passé, qu'aucun pion adverse ne peut arrêter.`;
+    case 'creerPasse': return `Ce coup ${tu ? 'te' : 'leur'} donne un pion passé, qu'aucun pion adverse ne peut arrêter.`;
+    case 'bloquerPasse': return `Ce coup bloque le pion passé de l'adversaire en ${c.case}.`;
+    case 'roiDecouvert': return `${maj(v(qui, 'avances', 'avancent'))} un pion qui protégeait ${ton} roi.`;
+    case 'septieme': return `Ce coup fait entrer ${ta} tour dans le camp adverse, sur l'avant-dernière rangée.`;
+    case 'colonneOuverte': return `Ce coup place ${ta} tour sur la colonne ${c.colonne}, où il n'y a plus de pion.`;
+    case 'retard': return `L'adversaire a déjà sorti ${c.lui} cavaliers et fous, et ${tu ? 'toi' : camp(qui)} ${c.moi || 'aucun'}.`;
+    case 'attaquerCentre': return `Ce coup avance un pion au centre et attaque le pion en ${c.case}.`;
+    case 'roiActif': return 'Sans les dames, le roi devient une pièce forte. Ce coup le rapproche du centre.';
+    case 'paireDeFous': return `${maj(v(qui, 'échanges', 'échangent'))} un fou contre un cavalier. L'adversaire garde ses deux fous, et ${tu ? 'toi' : camp(qui)} un seul.`;
+    case 'meilleureCase': return `En ${c.vers}, ${le(c.piece)} a ${c.m} cases sûres où aller. En ${c.de}, il en a ${c.n || 'zéro'}.`;
+    case 'echanger': return `${maj(v(qui, 'as', 'ont'))} plus de matériel. Échanger des pièces rend la partie plus simple.`;
+  }
+}
 
 function chancesDe(qui: Sujet): string {
   if (qui === 'tu') return 'Tes chances de gagner';
   return `Les chances de gagner ${qui === 'white' ? 'des Blancs' : 'des Noirs'}`;
 }
 
-export type IdFiche = 'developpement' | 'dame' | 'centre' | 'roque' | 'sansDefense' | 'fourchette' | 'decouverte' | 'defenseur' | 'menace' | 'matPermis' | 'matManque';
+export type IdFiche = 'developpement' | 'dame' | 'centre' | 'roque' | 'sansDefense' | 'fourchette' | 'decouverte' | 'defenseur' | 'menace' | 'matPermis' | 'matManque'
+  | 'pionPasse' | 'colonneOuverte' | 'septieme' | 'paireDeFous' | 'roi' | 'temps' | 'roiActif';
 export type Textes = typeof fr;

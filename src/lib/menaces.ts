@@ -5,6 +5,8 @@ import { T } from '../textes/index.ts';
 import type { Analyse, Position } from './analyse.ts';
 import { annuler, expliquerCoupDe, materiel, tropLong, VALEURS } from './explication.ts';
 import type { Moteur } from './moteur.ts';
+import { validerConseil, type Conseil } from './position.ts';
+import { chances } from './evaluation.ts';
 import type { PartieLue } from './partie.ts';
 
 export interface Menace {
@@ -19,12 +21,15 @@ export interface MenacesDuCoup {
   contre: Menace | null;
   /** Ce que le bon coup menaçait. */
   pour: Menace | null;
+  /** Un fait de position vérifié, quand il n'y a pas de menace. */
+  fait?: Conseil | null;
 }
 
 const RAPIDE = 12;
 const SERIEUSE = 18;
 /** Gain minimal, en points, pour parler d'une menace. */
 const GAIN = 2;
+const MAT_LISIBLE = 5;
 
 /** La même position, mais c'est à `camp` de jouer. Null si l'autre est en échec : il ne pourrait pas passer. */
 export function passerLeTour(fen: string, camp: Color): string | null {
@@ -92,7 +97,10 @@ async function menacesDuCoup(moteur: Moteur, fenAvant: string, uci: string, avan
       if (!dejaLa) pour = sure;
     }
   }
-  return { contre, pour };
+  if (contre || pour || !avant.suite.length) return { contre, pour };
+  const trait = moi === 'w' ? 'white' : 'black';
+  const chute = chances(avant.evaluation, trait) - chances(apres.evaluation, trait);
+  return { contre, pour, fait: await validerConseil(moteur, { fen: fenAvant, uci, bonne: avant.suite, mauvaise: apres.suite, chute }) };
 }
 
 /** Demi-coups dont l'explication reste générale : ceux où une menace peut aider. */
@@ -130,7 +138,8 @@ export function phraseMenace(m: Menace, fen: string, camp: Color): string | null
     return null;
   }
   const san = T().notation(coup.san);
-  if (m.mat !== null) return t.menaceMat(san, m.mat);
+  // Au-delà de cinq coups, un mat annoncé n'aide plus à comprendre, et la suite gardée ne va pas jusqu'au bout.
+  if (m.mat !== null) return m.mat <= MAT_LISIBLE ? t.menaceMat(san, m.mat) : null;
   const b = materiel(passe, m.suite, camp);
   if (!b) return null;
   const { perdues, gagnees } = annuler(b);

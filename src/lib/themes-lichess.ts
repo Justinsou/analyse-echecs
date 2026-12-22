@@ -115,7 +115,15 @@ export function chercherTheme(fen: string, suite: string[], camp: Color): Theme 
         // Une prise aussitôt reprise à valeur égale est un échange, pas une tactique.
         gagne(prise, noeuds[index + 3])
       ) {
-        return { ...base, nom: 'decouverte', part: n.coup.piece, derriere: { piece: prise.coup.piece, case: prise.coup.from }, cible: { piece: prise.coup.captured, case: prise.coup.to } };
+        const derriere = { piece: prise.coup.piece, case: prise.coup.from };
+        const vise = (c: Square) => n.apres.attackers(c, camp).includes(prise.coup.from);
+        // La pièce prise pouvait être cachée derrière une autre, qui s'est enfuie : c'est cette autre qui était attaquée.
+        const cible = vise(prise.coup.to)
+          ? { piece: prise.coup.captured, case: prise.coup.to }
+          : vise(reponse.coup.from)
+            ? { piece: reponse.coup.piece, case: reponse.coup.from }
+            : null;
+        if (cible) return { ...base, nom: 'decouverte', part: n.coup.piece, derriere, cible };
       }
     }
     const d = defenseur(n, reponse, prise);
