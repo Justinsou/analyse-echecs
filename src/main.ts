@@ -3,7 +3,7 @@ import 'chessground/assets/chessground.cburnett.css';
 import './styles/jetons.css';
 import './styles/site.css';
 import { EXEMPLES } from './exemples.ts';
-import { analyser, compter, conclure, type Analyse } from './lib/analyse.ts';
+import { analyser, compter, conclure, PROFONDEUR, type Analyse } from './lib/analyse.ts';
 import {
   ErreurChessCom,
   lirePartiesDuMois,
@@ -13,9 +13,9 @@ import {
   type PartieChessCom,
   type PartiesDuMois,
 } from './lib/chesscom.ts';
-import { garderAnalyse, garderNom, lireAnalyse } from './lib/memoire.ts';
+import { garderAnalyse, garderNom, garderRecente, lireAnalyse, toutEffacer } from './lib/memoire.ts';
 import { ouvrirMoteur, type Moteur } from './lib/moteur.ts';
-import { ErreurPgn, lirePgn, type PartieLue } from './lib/partie.ts';
+import { ErreurPgn, finSurEchiquier, lirePgn, lireSuite, type PartieLue } from './lib/partie.ts';
 import { APERCU, CODE_SOURCE } from './reglages.ts';
 import { ecranAccueil } from './ui/accueil.ts';
 import { h, partiesDe } from './ui/dom.ts';
@@ -83,6 +83,14 @@ function allerAccueil(erreur = '', nom = ''): void {
         chercher: (n) => {
           ecrireAdresse({ joueur: n });
           void allerJoueur(n);
+        },
+        reprendre: (r) => {
+          ecrireAdresse({ joueur: r.nom, mois: r.mois, partie: r.id });
+          void allerJoueur(r.nom, r.mois, r.id);
+        },
+        effacer: () => {
+          toutEffacer();
+          allerAccueil();
         },
         ouvrirExemple: (e) => {
           ecrireAdresse({ partie: e.id });
@@ -218,9 +226,11 @@ function allerPartie(nom: string, mois: Mois | null, p: PartieChessCom): void {
     );
   }
   const resultat = { gagne: 'Tu as gagné', perdu: 'Tu as perdu', nulle: 'Partie nulle' }[p.resultat];
+  const camp = p.couleur === 'white' ? 'avec les Blancs' : 'avec les Noirs';
+  if (mois) garderRecente({ nom, mois: cleMois(mois), id: p.id, adversaire: p.adversaire.nom, resultat: p.resultat, fin: p.fin });
   allerRevue(partie, p.id, {
     titre: `Contre ${p.adversaire.nom}`,
-    detail: `${[resultat, p.raison].filter(Boolean).join(' ')}. ${p.cadence}.`,
+    detail: `${[resultat, camp, p.raison].filter(Boolean).join(' ')}. ${p.cadence}.`,
     lien: p.url,
     vue: p.couleur,
     cestToi: true,
@@ -228,11 +238,22 @@ function allerPartie(nom: string, mois: Mois | null, p: PartieChessCom): void {
   });
 }
 
-type Presentation = Omit<OptionsRevue, 'partie' | 'reessayer'>;
+type Presentation = Omit<OptionsRevue, 'partie' | 'reessayer' | 'evaluer'>;
 
 function allerRevue(partie: PartieLue, id: string | null, presentation: Presentation): void {
   const signal = quitterEcran();
-  const ecran = ecranRevue({ partie, ...presentation, reessayer: () => allerRevue(partie, id, presentation) });
+  const ecran = ecranRevue({
+    partie,
+    ...presentation,
+    reessayer: () => allerRevue(partie, id, presentation),
+    evaluer: async (coups, trait) => {
+      const fin = finSurEchiquier(lireSuite(partie.fenDepart, coups).at(-1)!.fen);
+      if (fin === 'mat') return { type: 'mate', gagnant: trait === 'white' ? 'black' : 'white' };
+      if (fin === 'nulle') return { type: 'cp', valeur: 0 };
+      if (!moteurs.length) moteurs = [ouvrirMoteur()];
+      return (await moteurs[0].evaluer(partie.fenDepart, coups, trait, PROFONDEUR)).evaluation;
+    },
+  });
   revue = ecran;
   afficher(ecran.element, presentation.titre);
 

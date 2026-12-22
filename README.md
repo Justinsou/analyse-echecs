@@ -8,7 +8,8 @@ Site gratuit qui montre à un joueur ses erreurs, partie par partie. Il entre so
 2. `src/lib/partie.ts` lit le PGN et prépare chaque position.
 3. `src/lib/moteur.ts` pilote Stockfish 19 (version lite, un seul fil) dans un Web Worker. Jusqu'à trois moteurs se partagent les positions.
 4. `src/lib/analyse.ts` évalue chaque position à profondeur 16, puis `src/lib/evaluation.ts` classe chaque coup.
-5. `src/lib/memoire.ts` garde les analyses dans le navigateur, pour ne pas les refaire.
+5. `src/lib/explication.ts` dit ce que chaque erreur coûte, seulement avec des faits visibles dans la suite de Stockfish (mat, pièce prise, matériel perdu). Sinon il dit que la position devient moins bonne, sans inventer de raison.
+6. `src/lib/memoire.ts` garde les analyses dans le navigateur, pour ne pas les refaire.
 
 Un coup est signalé quand il fait baisser les chances de gagner : 5 points « À revoir », 10 points « Erreur », 15 points « Grosse erreur ». Les formules et les seuils viennent du code source public de Lichess. Les adresses sont en haut de `src/lib/evaluation.ts`.
 

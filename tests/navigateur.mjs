@@ -63,14 +63,19 @@ const essais = {
     await analyseFinie(page);
     console.log(`  analyse de 34 positions : ${((Date.now() - debut) / 1000).toFixed(1)} s`);
     await page.keyboard.press('Home');
-    await page.getByRole('button', { name: 'Erreur suivante' }).click();
-    await page.locator('.carte-coup .meilleur').waitFor();
+    await page.getByRole('heading', { name: 'À retenir de cette partie' }).waitFor();
+    await page.screenshot({ path: `${captures}/revue-bilan.png` });
+    await page.getByRole('button', { name: 'Première erreur' }).click();
+    await page.locator('.carte-coup .bon').waitFor();
     assert.ok(await page.locator('.cg-shapes line, .cg-shapes g').count(), 'la flèche du meilleur coup est là');
     const carte = await page.locator('.carte-coup').innerText();
     assert.match(carte, /Tes chances de gagner passent de \d+\s% à \d+\s%/);
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${captures}/revue.png` });
-    await page.getByRole('button', { name: 'Voir la meilleure suite' }).click();
+    await page.getByRole('button', { name: 'Voir pourquoi' }).click();
+    await page.getByRole('heading', { name: /^Après / }).waitFor();
+    await page.getByRole('button', { name: 'Revenir à la partie' }).click();
+    await page.getByRole('button', { name: 'Voir le bon coup' }).click();
     await page.keyboard.press('ArrowRight');
     await page.waitForTimeout(300);
     await page.screenshot({ path: `${captures}/revue-suite.png` });
@@ -86,6 +91,13 @@ const essais = {
     await page.locator('.bilan').waitFor({ timeout: 1500 }); // relu de la mémoire, sans recalcul
     await page.reload();
     await page.getByRole('heading', { name: 'Contre Adversaire_A' }).waitFor(); // l'adresse suffit
+    await page.goto(base); // on revient plus tard : la partie est encore là
+    await page.getByRole('button', { name: /Contre Adversaire_A/ }).click();
+    await page.locator('.bilan').waitFor({ timeout: 3000 });
+    await page.goto(base);
+    await page.getByRole('button', { name: /Effacer mon nom/ }).click();
+    assert.equal(await page.getByLabel('Ton nom chess.com').inputValue(), '');
+    assert.equal(await page.evaluate(() => localStorage.length), 0);
     assert.equal(await debordement(page), 0);
     assert.deepEqual(page.erreurs, []);
   },
@@ -99,9 +111,14 @@ const essais = {
     await page.getByRole('button', { name: "Retour à l'accueil" }).tap(); // on quitte pendant le calcul
     await page.getByRole('button', { name: /Toujours jeune/ }).tap();
     await analyseFinie(page);
-    await page.getByRole('button', { name: 'Erreur suivante' }).tap();
+    await page.getByRole('button', { name: 'Première erreur' }).tap();
     await page.waitForTimeout(300);
     await page.screenshot({ path: `${captures}/mobile-revue.png` });
+    // Le plateau, le bon coup et les commandes tiennent ensemble à l'écran.
+    for (const quoi of ['.cadre-plateau', '.carte-coup .bon', '.commandes-bas']) {
+      const r = await page.locator(quoi).boundingBox();
+      assert.ok(r.y >= 0 && r.y + r.height <= 740.5, `${quoi} est visible au complet`);
+    }
     await page.screenshot({ path: `${captures}/mobile-revue-longue.png`, fullPage: true });
     assert.equal(await debordement(page), 0);
 
@@ -113,12 +130,24 @@ const essais = {
     await page.getByLabel('Partie en format PGN').fill('1. f3 e5 2. g4 Qh4#');
     await page.getByRole('button', { name: 'Analyser cette partie' }).tap();
     await analyseFinie(page);
-    await page.getByRole('button', { name: 'Erreur suivante' }).tap();
+    await page.getByRole('button', { name: "M'entraîner sur ces erreurs" }).tap();
+    const jouer = async (de, vers) => {
+      const b = await page.locator('cg-board').boundingBox();
+      for (const c of [de, vers]) {
+        await page.touchscreen.tap(b.x + (b.width * (c.charCodeAt(0) - 96.5)) / 8, b.y + (b.height * (8.5 - Number(c[1]))) / 8);
+      }
+    };
+    await jouer('f2', 'f3');
+    await page.getByRole('heading', { name: 'Pas f3' }).waitFor();
+    await page.getByRole('button', { name: 'Voir la réponse' }).tap();
+    const solution = await page.locator('.carte-coup .bon').innerText();
+    await page.getByRole('button', { name: 'Arrêter' }).tap();
+    await page.locator('.carte-coup').getByText(`Il fallait jouer ${solution}`).waitFor();
 
     await page.goto(`${base}?joueur=joueur-test`);
-    await page.getByRole('button', { name: 'Mois avant' }).tap();
+    await page.getByRole('button', { name: 'Mois précédent' }).tap();
     await page.getByText('Aucune partie à analyser ce mois-ci').waitFor();
-    await page.getByRole('button', { name: 'Mois après' }).tap();
+    await page.getByRole('button', { name: 'Mois suivant' }).tap();
     await page.locator('.ligne-partie').first().waitFor();
     await page.screenshot({ path: `${captures}/mobile-liste.png` });
     assert.equal(await debordement(page), 0);
@@ -134,7 +163,7 @@ if (process.env.FICHIER) {
     await page.keyboard.press('Enter');
     await page.getByRole('button', { name: /Adversaire_A/ }).click();
     await analyseFinie(page);
-    await page.getByRole('button', { name: 'Erreur suivante' }).click();
+    await page.getByRole('button', { name: 'Première erreur' }).click();
     await page.screenshot({ path: `${captures}/fichier-unique.png` });
     await page.goBack();
     await page.locator('.comptes').first().waitFor();

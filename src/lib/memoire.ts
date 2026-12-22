@@ -96,3 +96,40 @@ export function garderNom(nom: string): void {
     /* tant pis : le nom sera à retaper */
   }
 }
+
+const RECENTES = 'recentes';
+const NOMBRE_RECENTES = 3;
+
+/** Une partie ouverte depuis la liste, pour y revenir plus tard. */
+export interface Recente {
+  nom: string;
+  mois: string;
+  id: string;
+  adversaire: string;
+  resultat: 'gagne' | 'perdu' | 'nulle';
+  fin: number;
+}
+
+export function lireRecentes(): Recente[] {
+  try {
+    const v = JSON.parse(coffre()?.getItem(RECENTES) ?? '[]') as Recente[];
+    return Array.isArray(v) ? v.filter((r) => r?.nom && r.mois && r.id && r.adversaire).slice(0, NOMBRE_RECENTES) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function garderRecente(r: Recente): void {
+  try {
+    coffre()?.setItem(RECENTES, JSON.stringify([r, ...lireRecentes().filter((x) => x.id !== r.id)].slice(0, NOMBRE_RECENTES)));
+  } catch {
+    /* tant pis : la partie reste dans la liste du mois */
+  }
+}
+
+/** Efface de cet appareil le nom, les parties récentes et les analyses. */
+export function toutEffacer(): void {
+  const c = coffre();
+  if (!c) return;
+  for (const k of Object.keys(c)) if (k === NOM || k === RECENTES || k.startsWith(PREFIXE)) c.removeItem(k);
+}

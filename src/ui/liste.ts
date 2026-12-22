@@ -16,13 +16,11 @@ const RESULTATS = { gagne: 'Gagnée', perdu: 'Perdue', nulle: 'Nulle' } as const
 function etatAnalyse(partie: PartieChessCom): HTMLElement {
   const gardee = lireAnalyse(partie.id);
   if (!gardee) return h('span', { class: 'etat a-faire' }, 'Analyser');
-  const niveaux = (['grosse', 'erreur', 'revoir'] as Niveau[]).filter((n) => gardee.compte[n]);
-  if (!niveaux.length) return h('span', { class: 'etat' }, 'Aucune erreur');
-  return h(
-    'span',
-    { class: 'etat comptes' },
-    ...niveaux.map((n) => h('span', { class: 'compte' }, marqueNiveau(n), String(gardee.compte[n]))),
-  );
+  const { revoir, erreur, grosse } = gardee.compte;
+  const total = revoir + erreur + grosse;
+  if (!total) return h('span', { class: 'etat' }, 'Aucune erreur');
+  const pire: Niveau = grosse ? 'grosse' : erreur ? 'erreur' : 'revoir';
+  return h('span', { class: 'etat comptes' }, marqueNiveau(pire), pluriel(total, 'erreur'));
 }
 
 function ligne(partie: PartieChessCom, rang: number, ouvrir: (p: PartieChessCom) => void): HTMLElement {
@@ -65,13 +63,22 @@ interface Actions {
 
 export function ecranListe(nom: string, mois: Mois[], choisi: Mois | null, contenu: ContenuListe, actions: Actions): HTMLElement {
   const index = choisi ? mois.findIndex((m) => cleMois(m) === cleMois(choisi)) : -1;
+  // Un joueur de longue date a plus de cent mois. Les années aident à s'y retrouver.
+  const parAnnee = [...new Set(mois.map((m) => m.annee))].map((annee) =>
+    h(
+      'optgroup',
+      { label: annee },
+      ...mois.flatMap((m, i) => (m.annee === annee ? [h('option', { value: cleMois(m), selected: i === index }, texteMois(m))] : [])),
+    ),
+  );
   const choix = h(
     'select',
     {
       id: 'mois',
+      'aria-label': 'Mois',
       onchange: (e: Event) => actions.changerMois(mois[(e.target as HTMLSelectElement).selectedIndex]),
     },
-    ...mois.map((m, i) => h('option', { value: cleMois(m), selected: i === index }, texteMois(m))),
+    ...parAnnee,
   );
 
   return h(
@@ -87,8 +94,8 @@ export function ecranListe(nom: string, mois: Mois[], choisi: Mois | null, conte
           { class: 'choix-mois' },
           h('label', { htmlFor: 'mois' }, 'Mois'),
           choix,
-          h('button', { type: 'button', class: 'bouton', disabled: index >= mois.length - 1, onclick: () => actions.changerMois(mois[index + 1]) }, 'Mois avant'),
-          h('button', { type: 'button', class: 'bouton', disabled: index <= 0, onclick: () => actions.changerMois(mois[index - 1]) }, 'Mois après'),
+          h('button', { type: 'button', class: 'bouton', disabled: index >= mois.length - 1, onclick: () => actions.changerMois(mois[index + 1]) }, 'Mois précédent'),
+          h('button', { type: 'button', class: 'bouton', disabled: index <= 0, onclick: () => actions.changerMois(mois[index - 1]) }, 'Mois suivant'),
         ),
     ),
     corps(contenu, actions),
@@ -138,7 +145,7 @@ function corps(contenu: ContenuListe, actions: Actions): HTMLElement {
   return h(
     'div',
     {},
-    h('p', { class: 'aide' }, `${pluriel(parties.length, 'partie')}. Une partie toute récente peut prendre jusqu'à 24 heures à apparaître.`),
+    h('p', { class: 'aide' }, `${pluriel(parties.length, 'partie')}. Choisis celle que tu veux comprendre. Une partie toute récente peut prendre jusqu'à 24 heures à apparaître.`),
     ul,
     plus,
     note,

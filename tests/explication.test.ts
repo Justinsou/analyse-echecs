@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest';
+import { EXEMPLES } from '../src/exemples.ts';
+import type { Position } from '../src/lib/analyse.ts';
+import { conclure } from '../src/lib/analyse.ts';
+import { direCoup, expliquer, materiel, resumer } from '../src/lib/explication.ts';
+import { lirePgn } from '../src/lib/partie.ts';
+
+const DEPART = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const cp = (valeur: number, suite = ''): Position => ({ evaluation: { type: 'cp', valeur }, suite: suite ? suite.split(' ') : [] });
+const mat = (valeur: number, suite: string): Position => ({ evaluation: { type: 'mat', valeur }, suite: suite.split(' ') });
+const fenApres = (pgn: string) => lirePgn(pgn).coups.at(-1)!.fen;
+
+describe('dire un coup en mots', () => {
+  it.each([
+    ['Nf3', 'le cavalier va en f3'],
+    ['Qxb7+', 'la dame prend en b7'],
+    ['e4', 'le pion va en e4'],
+    ['exd5', 'le pion prend en d5'],
+    ['Rad1', 'la tour va en d1'],
+    ['O-O', 'petit roque'],
+    ['O-O-O+', 'grand roque'],
+    ['e8=Q#', 'le pion va en e8 et devient dame'],
+  ])('%s', (san, texte) => expect(direCoup(san)).toBe(texte));
+});
+
+describe('compte du matériel', () => {
+  it('ne compte pas un échange coupé au milieu', () => {
+    // 1. e4 d5 2. exd5 : la suite finit sur une prise, on garde la position calme d'avant.
+    expect(materiel(DEPART, ['e2e4', 'd7d5', 'e4d5'], 'w')?.points).toBe(0);
+    expect(materiel(DEPART, ['e2e4', 'd7d5', 'e4d5', 'd8d5', 'b1c3', 'd5a5'], 'w')?.points).toBe(0);
+  });
+  it('voit un pion gagné', () => {
+    expect(materiel(DEPART, ['e2e4', 'd7d5', 'e4d5', 'g8f6', 'f1b5', 'c7c6'], 'w')).toMatchObject({ points: 1, gagnees: ['p'], perdues: [] });
+  });
+});
+
+describe('explication d’une erreur', () => {
+  it('nomme la pièce qui vient de jouer et se fait prendre', () => {
+    // 1. e4 e5 2. Dh5 Cc6 3. Dxf7+ : le roi prend la dame.
+    const fenAvant = fenApres('1. e4 e5 2. Qh5 Nc6');
+    const x = expliquer({
+      fenAvant,
+      uci: 'h5f7',
+      couleur: 'white',
+      avant: cp(20, 'f1c4 g7g6 h5f3 g8f6'),
+      apres: cp(-900, 'e8f7 f1c4 f7e8 g1f3'),
+      tutoyer: true,
+    });
+    expect(x.consequence).toBe("L'adversaire répond Rxf7 et prend la dame qui vient de jouer. Au bout de la suite, tu as perdu une dame contre un pion.");
+    expect(x.reponse).toBe('e8f7');
+    expect(x.gain).toBeNull();
+  });
+  it('dit le mat permis et le mat manqué', () => {
+    const permis = expliquer({
+      fenAvant: fenApres('1. f3 e5'),
+      uci: 'g2g4',
+      couleur: 'white',
+      avant: cp(-60, 'e2e4 g8f6'),
+      apres: mat(-1, 'd8h4'),
+      tutoyer: false,
+    });
+    expect(permis.consequence).toBe("L'adversaire fait mat avec Dh4#.");
+    const manque = expliquer({
+      fenAvant: fenApres('1. e4 e5 2. Bc4 Nc6 3. Qh5 d6'),
+      uci: 'a2a3',
+      couleur: 'white',
+      avant: mat(1, 'h5f7'),
+      apres: cp(0, 'g7g6 h5f3 g8f6 b1c3'),
+      tutoyer: true,
+    });
+    expect(manque.consequence).toBe('Ce coup laisse passer un mat forcé.');
+    expect(manque.gain).toBe('Dxf7# faisait mat tout de suite.');
+  });
+  it("dit franchement quand aucune pièce ne se perd, sans inventer de raison", () => {
+    const x = expliquer({
+      fenAvant: DEPART,
+      uci: 'g2g4',
+      couleur: 'white',
+      avant: cp(30, 'e2e4 e7e5 g1f3 b8c6'),
+      apres: cp(-120, 'd7d5 h2h3 e7e5 f1g2'),
+      tutoyer: true,
+    });
+    expect(x.consequence).toBe("L'adversaire répond d5. Aucun matériel perdu au bout du compte, mais la position devient moins bonne.");
+    expect(x.gain).toBeNull();
+  });
+  it("ne nomme pas les pièces quand la suite s'arrête en plein échange", () => {
+    // L'Immortelle, 18. Fd6 : les Noirs prennent deux tours, mais la suite finit sur Dxa8, qui en reprend une.
+    const partie = lirePgn(EXEMPLES.find((e) => e.id === 'exemple-immortelle')!.pgn);
+    const x = expliquer({
+      fenAvant: partie.coups[33].fen,
+      uci: partie.coups[34].uci,
+      couleur: 'white',
+      avant: cp(500, 'a1e1 b8c6 c2c3 c5g1 f1g1 d7d6'),
+      apres: cp(-100, 'b2a1 f1e2 c5g1 e4e5 f7f6 d5c7 e8d8 f3a8'),
+      tutoyer: true,
+    });
+    expect(x.consequence).toBe("L'adversaire répond Dxa1+ et prend la tour en a1. Dans la suite, tu perds du matériel.");
+  });
+  it('voit un gain raté', () => {
+    const fenAvant = fenApres('1. e4 d5 2. Nf3 h6');
+    const x = expliquer({
+      fenAvant,
+      uci: 'h2h3',
+      couleur: 'white',
+      avant: cp(120, 'e4d5 g8f6 f1b5 c7c6'),
+      apres: cp(-20, 'g8f6 e4e5 f6e4 d2d3'),
+      tutoyer: false,
+    });
+    expect(x.consequence).toBe("L'adversaire répond Cf6. Les Blancs ratent un gain.");
+    expect(x.gain).toBe('Dans la suite de exd5, les Blancs gagnent un pion.');
+  });
+});
+
+describe('résumé de la partie', () => {
+  it('classe les erreurs par coût et compte les occasions ratées', () => {
+    const partie = lirePgn('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 *');
+    const a = conclure(partie, [cp(20), cp(20), cp(20), cp(20), cp(400), cp(30), cp(700), cp(-300)]);
+    const r = resumer(partie, a, 'white');
+    expect(r).toEqual({ pires: [7, 5], total: 2, moment: null, occasions: 2 });
+    expect(resumer(partie, a, 'black')).toMatchObject({ pires: [6, 4], total: 2, occasions: 1 });
+  });
+});
