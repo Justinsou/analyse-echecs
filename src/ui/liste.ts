@@ -1,7 +1,7 @@
 import type { Mois, PartieChessCom, PartiesDuMois } from '../lib/chesscom.ts';
 import type { Niveau } from '../lib/evaluation.ts';
 import { lireAnalyse } from '../lib/memoire.ts';
-import { h, partiesDe, pluriel } from './dom.ts';
+import { h, partiesDe, pluriel, svg } from './dom.ts';
 import { marqueNiveau } from './marque.ts';
 
 const PAR_PAGE = 40;
@@ -10,6 +10,11 @@ const formatJour = new Intl.DateTimeFormat('fr-CA', { day: 'numeric', month: 'lo
 
 export const cleMois = (m: Mois) => `${m.annee}-${m.mois}`;
 const texteMois = (m: Mois) => formatMois.format(new Date(Number(m.annee), Number(m.mois) - 1, 1));
+
+const formatHeure = new Intl.DateTimeFormat('fr-CA', { hour: 'numeric', minute: '2-digit' });
+const memeJour = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
+/** « 16 h 12 », ou « 21 décembre à 16 h 12 » si ce n'est pas aujourd'hui. */
+const quand = (t: number) => (memeJour(t, Date.now()) ? formatHeure : formatJour).format(t);
 
 const RESULTATS = { gagne: 'Gagnée', perdu: 'Perdue', nulle: 'Nulle' } as const;
 
@@ -23,18 +28,18 @@ function etatAnalyse(partie: PartieChessCom): HTMLElement {
   return h('span', { class: 'etat comptes' }, marqueNiveau(pire), pluriel(total, 'erreur'));
 }
 
-function ligne(partie: PartieChessCom, rang: number, ouvrir: (p: PartieChessCom) => void): HTMLElement {
+function ligne(partie: PartieChessCom, rang: number, nouvelle: boolean, ouvrir: (p: PartieChessCom) => void): HTMLElement {
   return h(
     'li',
     { style: `--rang:${rang}` },
     h(
       'button',
-      { type: 'button', class: 'ligne-partie', onclick: () => ouvrir(partie) },
+      { type: 'button', class: `ligne-partie ${nouvelle ? 'nouvelle' : ''}`, onclick: () => ouvrir(partie) },
       h('span', { class: `resultat ${partie.resultat}` }, RESULTATS[partie.resultat]),
       h(
         'span',
         { class: 'qui' },
-        h('strong', {}, partie.adversaire.nom, ' ', h('span', { class: 'classement' }, `(${partie.adversaire.classement})`)),
+        h('strong', {}, partie.adversaire.nom, ' ', h('span', { class: 'classement' }, `(${partie.adversaire.classement})`), nouvelle ? h('span', { class: 'marque-nouvelle' }, 'Nouvelle') : null),
         h(
           'span',
           { class: 'detail' },
@@ -53,12 +58,24 @@ export type ContenuListe =
   | { etat: 'chargement' }
   | { etat: 'erreur'; message: string }
   /** `arrivee` : ces parties viennent d'être lues, elles arrivent une à une. */
-  | { etat: 'pret'; contenu: PartiesDuMois; arrivee: boolean };
+  | { etat: 'pret'; contenu: PartiesDuMois; arrivee: boolean; suivi: Suivi };
+
+export interface Suivi {
+  /** Dernière fois qu'on a demandé la liste à chess.com. */
+  verifie: number;
+  occupe: boolean;
+  /** Parties apparues depuis la dernière visite ou depuis le dernier appui sur Actualiser. */
+  nouvelles: Set<string>;
+  /** Résultat du dernier appui sur Actualiser. */
+  bilan: { trouvees: number } | { erreur: string } | null;
+}
 
 interface Actions {
   changerMois(m: Mois): void;
   ouvrir(p: PartieChessCom): void;
   reessayer(): void;
+  actualiser(): void;
+  collerPartie(): void;
 }
 
 export function ecranListe(nom: string, mois: Mois[], choisi: Mois | null, contenu: ContenuListe, actions: Actions): HTMLElement {
@@ -87,7 +104,7 @@ export function ecranListe(nom: string, mois: Mois[], choisi: Mois | null, conte
     h(
       'div',
       { class: 'tete-liste' },
-      h('h1', {}, partiesDe(nom)),
+      h('div', { class: 'titre-liste' }, h('h1', {}, partiesDe(nom)), contenu.etat === 'pret' && boutonActualiser(contenu.suivi, actions)),
       mois.length > 0 &&
         h(
           'div',
@@ -100,6 +117,31 @@ export function ecranListe(nom: string, mois: Mois[], choisi: Mois | null, conte
     ),
     corps(contenu, actions),
   );
+}
+
+function boutonActualiser(suivi: Suivi, actions: Actions): HTMLElement {
+  const fleche = svg('svg', { viewBox: '0 0 20 20', class: 'fleche-ronde', 'aria-hidden': 'true' }, svg('path', { d: 'M16.5 10a6.5 6.5 0 1 1-2-4.7' }), svg('path', { d: 'M16.8 2.6v3.6h-3.6' }));
+  return h(
+    'button',
+    { type: 'button', id: 'actualiser', class: `bouton principal actualiser ${suivi.occupe ? 'occupe' : ''}`, 'aria-disabled': String(suivi.occupe), onclick: () => !suivi.occupe && actions.actualiser() },
+    fleche,
+    suivi.occupe ? 'Vérification' : 'Actualiser',
+  );
+}
+
+function nouvellesDe(suivi: Suivi, maj: number | null, actions: Actions): HTMLElement {
+  const { bilan } = suivi;
+  const etat = h('div', { class: 'etat-liste', role: 'status' });
+  if (suivi.occupe) etat.append(h('p', { class: 'aide' }, 'Je demande tes dernières parties à chess.com.'));
+  else if (bilan && 'erreur' in bilan) etat.append(h('p', { class: 'erreur-champ' }, bilan.erreur));
+  else if (bilan?.trouvees) etat.append(h('p', { class: 'bon' }, bilan.trouvees > 1 ? `${bilan.trouvees} nouvelles parties, en haut de la liste.` : 'Ta nouvelle partie est en haut de la liste.'));
+  else if (bilan) {
+    etat.append(
+      h('p', {}, `Rien de nouveau à ${quand(suivi.verifie)}.${maj ? ` La liste de chess.com date de ${quand(maj)}.` : ''}`),
+      h('p', { class: 'aide' }, 'Tu viens de finir une partie? Attends un peu et réessaie, ou ', h('button', { type: 'button', class: 'lien-texte', onclick: () => actions.collerPartie() }, 'colle ta partie ici'), '.'),
+    );
+  } else etat.append(h('p', { class: 'aide' }, `Vérifié à ${quand(suivi.verifie)}.`));
+  return etat;
 }
 
 function corps(contenu: ContenuListe, actions: Actions): HTMLElement {
@@ -125,14 +167,14 @@ function corps(contenu: ContenuListe, actions: Actions): HTMLElement {
     ? h('p', { class: 'aide' }, `${pluriel(variantes, 'partie')} de variante (Chess960 et autres) ${variantes > 1 ? 'ne sont pas affichées' : "n'est pas affichée"}.`)
     : null;
   if (!parties.length) {
-    return h('div', { class: 'vide' }, h('p', {}, 'Aucune partie à analyser ce mois-ci. Choisis un autre mois.'), note);
+    return h('div', { class: 'vide' }, nouvellesDe(contenu.suivi, contenu.contenu.maj, actions), h('p', {}, 'Aucune partie à analyser ce mois-ci. Choisis un autre mois.'), note);
   }
 
   const ul = h('ul', { class: `parties ${contenu.arrivee ? 'arrivee' : ''}` });
   const plus = h('button', { type: 'button', class: 'bouton' });
   let montrees = 0;
   const ajouter = () => {
-    ul.append(...parties.slice(montrees, montrees + PAR_PAGE).map((p, i) => ligne(p, i, actions.ouvrir)));
+    ul.append(...parties.slice(montrees, montrees + PAR_PAGE).map((p, i) => ligne(p, i, contenu.suivi.nouvelles.has(p.id), actions.ouvrir)));
     montrees = Math.min(parties.length, montrees + PAR_PAGE);
     plus.hidden = montrees >= parties.length;
     plus.textContent = `Afficher plus de parties (${parties.length - montrees} de plus)`;
@@ -145,7 +187,8 @@ function corps(contenu: ContenuListe, actions: Actions): HTMLElement {
   return h(
     'div',
     {},
-    h('p', { class: 'aide' }, `${pluriel(parties.length, 'partie')}. Choisis celle que tu veux comprendre. Une partie toute récente peut prendre jusqu'à 24 heures à apparaître.`),
+    nouvellesDe(contenu.suivi, contenu.contenu.maj, actions),
+    h('p', { class: 'aide' }, `${pluriel(parties.length, 'partie')} ce mois. Choisis celle que tu veux comprendre.`),
     ul,
     plus,
     note,

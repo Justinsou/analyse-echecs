@@ -20,6 +20,7 @@ const cors = { 'access-control-allow-origin': '*' };
 async function nouvelle(options = {}) {
   const contexte = await nav.newContext({ locale: 'fr-CA', viewport: { width: 1280, height: 860 }, ...options });
   const page = await contexte.newPage();
+  page.decembre = DECEMBRE;
   page.erreurs = [];
   page.on('pageerror', (e) => page.erreurs.push(e.message));
   page.on('console', (m) => m.type() === 'error' && !/404|ERR_FAILED/.test(m.text()) && page.erreurs.push(m.text()));
@@ -27,7 +28,7 @@ async function nouvelle(options = {}) {
     const u = r.request().url();
     if (u.includes('/inconnu/')) return r.fulfill({ status: 404, headers: cors, json: { code: 0, message: 'not found' } });
     if (u.endsWith('/archives')) return r.fulfill({ headers: cors, json: ARCHIVES });
-    if (u.endsWith('/2026/12')) return r.fulfill({ headers: cors, json: DECEMBRE });
+    if (u.endsWith('/2026/12')) return r.fulfill({ headers: cors, json: page.decembre });
     return r.fulfill({ headers: cors, json: { games: [] } });
   });
   return page;
@@ -55,6 +56,18 @@ const essais = {
     assert.equal(await page.locator('.ligne-partie').count(), 2);
     await page.screenshot({ path: `${captures}/liste.png` });
 
+    // Actualiser : d'abord rien de neuf, puis une partie finie entre-temps.
+    await page.getByRole('button', { name: 'Actualiser' }).click();
+    await page.getByText(/^Rien de nouveau à/).waitFor();
+    await page.screenshot({ path: `${captures}/liste-rien.png` });
+    const neuve = { ...DECEMBRE.games[0], uuid: 'test-4', end_time: 1764900000, white: { ...DECEMBRE.games[0].white, username: 'Adversaire_N' } };
+    page.decembre = { games: [...DECEMBRE.games, neuve] };
+    await page.getByRole('button', { name: 'Actualiser' }).click();
+    await page.getByText('Ta nouvelle partie est en haut de la liste.').waitFor();
+    assert.match(await page.locator('.ligne-partie').first().innerText(), /Adversaire_N[^]*Nouvelle/);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'actualiser', 'le focus reste sur le bouton');
+    await page.screenshot({ path: `${captures}/liste-nouvelle.png` });
+
     await page.getByRole('button', { name: /Adversaire_A/ }).click();
     await page.keyboard.press('ArrowRight');
     await page.getByRole('heading', { name: '1. e4', exact: true }).waitFor();
@@ -62,6 +75,11 @@ const essais = {
     const debut = Date.now();
     await analyseFinie(page);
     console.log(`  analyse de 34 positions : ${((Date.now() - debut) / 1000).toFixed(1)} s`);
+    await page.keyboard.press('End');
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('.jeton').isVisible(), true, 'chaque coup a sa note sur le plateau');
+    assert.equal(await page.locator('.coups .coup').count(), await page.locator('.coups .coup .niveau').count());
+    await page.screenshot({ path: `${captures}/revue-note.png` });
     await page.keyboard.press('Home');
     await page.getByRole('heading', { name: 'À retenir de cette partie' }).waitFor();
     await page.screenshot({ path: `${captures}/revue-bilan.png` });
@@ -127,6 +145,9 @@ const essais = {
     await page.getByLabel('Partie en format PGN').fill('pas une partie');
     await page.getByRole('button', { name: 'Analyser cette partie' }).tap();
     await page.getByText("Ce texte n'est pas une partie lisible").waitFor();
+    await page.getByLabel('Partie en format PGN').fill('1. e4 e5 2. Nf3 *');
+    await page.getByRole('button', { name: 'Analyser cette partie' }).tap();
+    await page.getByText("Cette partie n'a pas de résultat").waitFor(); // jamais d'aide pendant une partie
     await page.getByLabel('Partie en format PGN').fill('1. f3 e5 2. g4 Qh4#');
     await page.getByRole('button', { name: 'Analyser cette partie' }).tap();
     await analyseFinie(page);

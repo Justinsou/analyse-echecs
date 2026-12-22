@@ -366,6 +366,58 @@ textarea {
 .tete-liste h1 {
   overflow-wrap: anywhere;
 }
+.titre-liste {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+}
+.actualiser {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 9.6rem;
+}
+.fleche-ronde {
+  width: 1.1em;
+  height: 1.1em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.occupe .fleche-ronde {
+  animation: tourner 900ms linear infinite;
+}
+@keyframes tourner {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.etat-liste {
+  min-height: 1.5em;
+}
+.lien-texte {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--texte);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+.ligne-partie.nouvelle {
+  background: color-mix(in oklch, var(--bon) 12%, transparent);
+}
+.marque-nouvelle {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: var(--bon);
+  color: var(--fond);
+  font-size: 0.8125rem;
+}
 .choix-mois {
   display: flex;
   flex-wrap: wrap;
@@ -503,8 +555,58 @@ textarea {
   width: 0.95em;
   height: 0.95em;
 }
-.barres rect {
+.barres rect,
+.barres .plein {
   fill: currentColor;
+}
+.barres .rond {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+.note-meilleur,
+.note-bon,
+.note-correct {
+  --niveau: var(--bon);
+}
+.note-force {
+  --niveau: var(--texte-doux);
+}
+/* La note du coup, sur le coin de sa case. */
+.jeton {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 5.2%;
+  min-width: 20px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--niveau);
+  color: var(--fond);
+  box-shadow: 0 0 0 2px var(--fond);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  animation: poser-jeton 160ms ease-out;
+}
+.jeton .niveau {
+  color: inherit;
+}
+.jeton .barres {
+  width: 62%;
+  height: 62%;
+  margin: auto;
+}
+.jeton .niveau {
+  display: grid;
+  width: 100%;
+  height: 100%;
+}
+@keyframes poser-jeton {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.5);
+  }
 }
 .barres .vide {
   opacity: 0.25;
@@ -756,6 +858,11 @@ progress::-moz-progress-bar {
 .actions:empty {
   display: none;
 }
+.conseil {
+  padding: 10px 12px;
+  border-radius: var(--rayon-petit);
+  background: var(--surface-2);
+}
 .pires {
   width: 100%;
   border-top: 1px solid var(--trait);
@@ -975,6 +1082,43 @@ cg-board square.selected {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+.notes {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.notes tr {
+  border-bottom: 1px solid var(--trait);
+}
+.notes th,
+.notes td {
+  padding: 6px 0;
+}
+.notes th[scope='row'] {
+  font-weight: 400;
+  text-align: left;
+}
+.notes thead th {
+  font-size: 0.925rem;
+}
+.notes td,
+.notes thead th {
+  width: 3.3rem;
+  text-align: right;
+  font-weight: 600;
+}
+.notes td.zero {
+  color: var(--texte-doux);
+  font-weight: 400;
+}
+.notes thead td {
+  width: auto;
+}
+.nom-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .coups {
   position: relative;
   max-height: 300px;
@@ -1121,6 +1265,10 @@ cg-board square.selected {
   .commandes-bas .bouton {
     min-height: 48px;
     padding-inline: 12px;
+  }
+  .titre-liste {
+    width: 100%;
+    justify-content: space-between;
   }
   .choix-mois {
     display: grid;

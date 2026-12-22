@@ -48,7 +48,7 @@ function reprise(actions: Actions): HTMLElement | null {
   );
 }
 
-export function ecranAccueil(actions: Actions, erreurInitiale = '', nomInitial = ''): HTMLElement {
+export function ecranAccueil(actions: Actions, erreurInitiale = '', nomInitial = '', colleOuvert = false): HTMLElement {
   const champ = h('input', {
     id: 'nom',
     name: 'nom',
@@ -142,7 +142,7 @@ export function ecranAccueil(actions: Actions, erreurInitiale = '', nomInitial =
     ),
     h(
       'details',
-      { class: 'coller' },
+      { class: 'coller', open: colleOuvert },
       h('summary', {}, 'Coller une partie jouée ailleurs'),
       h(
         'form',

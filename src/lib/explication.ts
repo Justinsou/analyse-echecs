@@ -1,9 +1,9 @@
 // Explique une erreur avec des faits qu'on peut vérifier dans la suite de Stockfish : un mat, une pièce prise, un gain raté.
 // Quand la suite ne montre rien de tel, le texte le dit. Il n'invente jamais de raison.
-import { Chess, type PieceSymbol } from 'chess.js';
+import { Chess, type PieceSymbol, type Square } from 'chess.js';
 import type { Analyse, Position } from './analyse.ts';
 import type { Couleur } from './evaluation.ts';
-import { sanFrancais, type PartieLue } from './partie.ts';
+import { lireSuite, sanFrancais, type PartieLue } from './partie.ts';
 
 const VALEURS: Record<PieceSymbol, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const NOMS: Record<PieceSymbol, [string, string]> = {
@@ -26,16 +26,67 @@ export interface Explication {
 }
 
 /** « Dc7 » devient « la dame va en c7 ». Pour quelqu'un qui ne lit pas la notation. */
-export function direCoup(san: string): string {
+export function direCoup(san: string, prise?: PieceSymbol): string {
   if (san.startsWith('O-O-O')) return 'grand roque';
   if (san.startsWith('O-O')) return 'petit roque';
   const piece = PIECE_DU_SAN[san[0]] ?? 'p';
   const [nom, article] = NOMS[piece];
   const cases = san.match(/[a-h][1-8]/g);
   const promotion = san.match(/=([QRBN])/);
-  const verbe = san.includes('x') ? 'prend en' : 'va en';
+  const verbe = san.includes('x') ? (prise ? `prend ${NOMS[prise][1]} ${NOMS[prise][0]} en` : 'prend en') : 'va en';
   const suite = promotion ? ` et devient ${NOMS[PIECE_DU_SAN[promotion[1]]][0]}` : '';
   return `${article} ${nom} ${verbe} ${cases?.at(-1)}${suite}`;
+}
+
+/**
+ * Ce qu'un coup fait sur l'échiquier, en une phrase : « Ce coup donne échec et attaque la tour en a8. »
+ * Ce sont des faits qu'on lit dans la position. Rend null quand il n'y a rien de clair à dire.
+ */
+export function direEffet(fen: string, uci: string): string | null {
+  const avant = new Chess(fen);
+  const apres = new Chess(fen);
+  let c;
+  try {
+    c = apres.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+  } catch {
+    return null;
+  }
+  if (apres.isCheckmate()) return 'Ce coup fait échec et mat.';
+  const moi = c.color;
+  const lui = moi === 'w' ? 'b' : 'w';
+  const pieces = (jeu: Chess, camp: 'w' | 'b') => jeu.board().flat().filter((p) => p?.color === camp).map((p) => p!);
+  /** Une pièce est en danger si une pièce moins chère l'attaque, ou si rien ne la protège. */
+  const enDanger = (jeu: Chess, p: { square: Square; type: PieceSymbol; color: 'w' | 'b' }) => {
+    const contre = jeu.attackers(p.square, p.color === 'w' ? 'b' : 'w');
+    if (!contre.length) return false;
+    return !jeu.attackers(p.square, p.color).length || contre.some((x) => jeu.get(x)!.type !== 'k' && VALEURS[jeu.get(x)!.type] < VALEURS[p.type]);
+  };
+  const nommer = (p: { square: Square; type: PieceSymbol }) => `${NOMS[p.type][1]} ${NOMS[p.type][0]} en ${p.square}`;
+
+  const faits: string[] = [];
+  const type = c.promotion ?? c.piece;
+  const visees = pieces(apres, lui)
+    .filter((p) => p.type !== 'k' && p.type !== 'p' && apres.attackers(p.square, moi).includes(c.to))
+    .filter((p) => !apres.attackers(p.square, lui).length || (type !== 'k' && VALEURS[type] < VALEURS[p.type]))
+    .sort((a, b) => VALEURS[b.type] - VALEURS[a.type]);
+  if (apres.isCheck()) faits.push('donne échec');
+  if (visees.length > 1 && !faits.length) return `Ce coup attaque en même temps ${nommer(visees[0])} et ${nommer(visees[1])}.`;
+  if (visees.length) faits.push(`attaque ${nommer(visees[0])}`);
+
+  const depart = { square: c.from, type: c.piece, color: moi };
+  if (c.piece !== 'k' && c.piece !== 'p' && enDanger(avant, depart) && !enDanger(apres, { square: c.to, type, color: moi })) {
+    const [nom, article] = NOMS[c.piece];
+    faits.push(`met à l'abri ${article} ${nom}, qui était en danger`);
+  }
+  const sauvee = pieces(avant, moi).find(
+    (p) => p.type !== 'k' && p.type !== 'p' && p.square !== c.from && enDanger(avant, p) && apres.get(p.square)?.color === moi && !enDanger(apres, p),
+  );
+  if (sauvee) faits.push(`protège ${nommer(sauvee)}`);
+  if (c.isKingsideCastle() || c.isQueensideCastle()) faits.push('éloigne le roi du centre et sort la tour du coin');
+  else if (!faits.length && avant.moveNumber() <= 12 && (c.piece === 'n' || c.piece === 'b') && c.from[1] === (moi === 'w' ? '1' : '8')) {
+    faits.push(`sort ${NOMS[c.piece][1]} ${NOMS[c.piece][0]} de sa case de départ`);
+  }
+  return faits.length ? `Ce coup ${faits.slice(0, 2).join(' et ')}.` : null;
 }
 
 type Compte = Record<PieceSymbol, number>;
@@ -218,6 +269,32 @@ export function expliquer({ fenAvant, uci, couleur, avant, apres, tutoyer }: Dem
 /** Case de la pièce prise. Elle diffère de la case d'arrivée pour une prise en passant. */
 function cible(c: { from: string; to: string; flags: string }): string {
   return c.flags.includes('e') ? c.to[0] + c.from[1] : c.to;
+}
+
+/**
+ * Un seul conseil pour la prochaine partie, tiré de ce qui revient dans les erreurs de celle-ci.
+ * Il commence toujours par le compte qui l'explique. Rien ne revient : pas de conseil.
+ */
+export function conseiller(partie: PartieLue, analyse: Analyse, couleur: Couleur): string | null {
+  const fautes = analyse.coups.flatMap((c, i) => (c.niveau && partie.coups[i].couleur === couleur ? [i] : []));
+  const total = fautes.length;
+  if (!total) return null;
+  const sur = (n: number) => `${n} erreur${n > 1 ? 's' : ''} sur ${total}`;
+  const mats = fautes.filter((i) => analyse.coups[i].mat === 'permis' && analyse.coups[i].niveau !== 'revoir').length;
+  const prises = fautes.filter((i) => {
+    const uci = analyse.positions[i + 1].suite[0];
+    if (!uci) return false;
+    const { fen } = partie.coups[i];
+    const etape = lireSuite(fen, [uci])[0];
+    if (!etape?.prise) return false;
+    const m = materiel(i ? partie.coups[i - 1].fen : partie.fenDepart, [partie.coups[i].uci, ...analyse.positions[i + 1].suite], couleur === 'white' ? 'w' : 'b');
+    return !!m && m.points <= -1 && m.alaFin <= -1;
+  }).length;
+  const occasions = fautes.filter((i) => i > 0 && analyse.coups[i - 1].niveau).length;
+  if (mats) return `${sur(mats)} permet${mats > 1 ? 'tent' : ''} un mat. Avant de jouer, regarde tous les échecs que l'autre peut donner.`;
+  if (prises >= 2) return `${sur(prises)} perdent du matériel dès la réponse de l'autre. Avant de jouer, regarde ce qu'il peut prendre.`;
+  if (occasions >= 2) return `${sur(occasions)} suivent une erreur de l'autre. Après chacun de ses coups, cherche ce qu'il vient de laisser sans défense.`;
+  return null;
 }
 
 export interface Resume {

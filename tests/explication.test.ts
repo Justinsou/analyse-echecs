@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { EXEMPLES } from '../src/exemples.ts';
 import type { Position } from '../src/lib/analyse.ts';
 import { conclure } from '../src/lib/analyse.ts';
-import { direCoup, expliquer, materiel, resumer } from '../src/lib/explication.ts';
+import { conseiller, direCoup, direEffet, expliquer, materiel, resumer } from '../src/lib/explication.ts';
 import { lirePgn } from '../src/lib/partie.ts';
 
 const DEPART = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -118,5 +118,32 @@ describe('résumé de la partie', () => {
     const r = resumer(partie, a, 'white');
     expect(r).toEqual({ pires: [7, 5], total: 2, moment: null, occasions: 2 });
     expect(resumer(partie, a, 'black')).toMatchObject({ pires: [6, 4], total: 2, occasions: 1 });
+  });
+});
+
+describe('ce qu’un coup fait', () => {
+  it.each([
+    ['r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3', 'f1b5', 'Ce coup sort le fou de sa case de départ.'],
+    ['4k3/8/8/8/3N4/8/8/4K2R w K - 0 20', 'e1g1', 'Ce coup éloigne le roi du centre et sort la tour du coin.'],
+    // Fourchette : le cavalier attaque le roi et la tour.
+    ['r3k3/8/8/3N4/8/8/8/4K3 w - - 0 30', 'd5c7', 'Ce coup donne échec et attaque la tour en a8.'],
+    ['q3r3/8/8/3N4/8/8/7k/1K6 w - - 0 30', 'd5c7', 'Ce coup attaque en même temps la dame en a8 et la tour en e8.'],
+    ['6k1/8/8/8/8/3p4/4R3/K7 w - - 0 30', 'a1b1', null],
+    ['6k1/5ppp/8/8/8/8/8/K3R3 w - - 0 30', 'e1e8', 'Ce coup fait échec et mat.'],
+  ])('%s %s', (fen, uci, texte) => expect(direEffet(fen, uci)).toBe(texte));
+  it('voit une pièce mise à l’abri et une pièce protégée', () => {
+    expect(direEffet('6k1/8/8/8/8/3p4/4R3/K7 w - - 0 30', 'e2f2')).toBe("Ce coup met à l'abri la tour, qui était en danger.");
+    expect(direEffet('3rk3/8/8/8/3N4/8/8/K3R3 b - - 0 30', 'e8f7')).toBeNull();
+    expect(direEffet('3r2k1/8/8/8/3N4/8/8/K3R3 w - - 0 30', 'e1d1')).toBe('Ce coup protège le cavalier en d4.');
+  });
+});
+
+describe('conseil', () => {
+  it('commence par le compte qui l’explique, et se tait quand rien ne revient', () => {
+    const partie = lirePgn('1. f3 e5 2. g4 Qh4# 0-1');
+    const a = conclure(partie, [cp(20), cp(-60, 'e7e5'), cp(-60, 'e2e4'), mat(-1, 'd8h4'), { evaluation: { type: 'mate', gagnant: 'black' }, suite: [] }]);
+    expect(conseiller(partie, a, 'white')).toMatch(/^1 erreur sur \d permet un mat\. /);
+    expect(conseiller(partie, a, 'black')).toBeNull();
+    expect(a.coups.map((c) => c.note)).toEqual(['revoir', 'meilleur', 'grosse', 'meilleur']);
   });
 });

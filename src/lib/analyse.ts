@@ -7,8 +7,10 @@ import {
   type Couleur,
   type Evaluation,
   type Niveau,
+  type Note,
+  SEUIL_BON,
 } from './evaluation.ts';
-import { finSurEchiquier, type PartieLue } from './partie.ts';
+import { finSurEchiquier, nombreDeCoups, type PartieLue } from './partie.ts';
 import type { Moteur } from './moteur.ts';
 
 /** Profondeur de recherche de Stockfish pour chaque position. */
@@ -22,6 +24,7 @@ export interface Position {
 }
 
 export interface CoupAnalyse {
+  note: Note;
   niveau: Niveau | null;
   /** Chances de gagner du joueur qui joue, avant et après son coup. */
   avant: number;
@@ -47,10 +50,17 @@ export function conclure(partie: PartieLue, positions: Position[]): Analyse {
       const avant = positions[i];
       const apres = positions[i + 1];
       const estLeMeilleur = avant.suite[0] === coup.uci;
+      // À profondeur limitée, le coup choisi par le moteur peut sembler baisser un peu : ce n'est pas une erreur.
+      const niveau = estLeMeilleur ? null : classer(avant.evaluation, apres.evaluation, coup.couleur);
+      const perte = chances(avant.evaluation, coup.couleur) - chances(apres.evaluation, coup.couleur);
+      const seul = nombreDeCoups(i === 0 ? partie.fenDepart : partie.coups[i - 1].fen) === 1;
+      const note: Note = seul
+        ? 'force'
+        : (niveau ?? (estLeMeilleur || apres.evaluation.type === 'mate' ? 'meilleur' : perte < SEUIL_BON ? 'bon' : 'correct'));
       return {
         estLeMeilleur,
-        // À profondeur limitée, le coup choisi par le moteur peut sembler baisser un peu : ce n'est pas une erreur.
-        niveau: estLeMeilleur ? null : classer(avant.evaluation, apres.evaluation, coup.couleur),
+        niveau,
+        note,
         mat: changementDeMat(avant.evaluation, apres.evaluation, coup.couleur),
         avant: chances(avant.evaluation, coup.couleur),
         apres: chances(apres.evaluation, coup.couleur),
@@ -101,6 +111,15 @@ export async function analyser(partie: PartieLue, moteurs: Moteur[], suivi: Suiv
 
   await Promise.all(moteurs.map(travailler));
   return conclure(partie, positions);
+}
+
+/** Combien de coups de chaque note, pour un joueur. */
+export function compterNotes(analyse: Analyse, partie: PartieLue, couleur: Couleur): Record<Note, number> {
+  const compte: Record<Note, number> = { meilleur: 0, bon: 0, correct: 0, revoir: 0, erreur: 0, grosse: 0, force: 0 };
+  analyse.coups.forEach((c, i) => {
+    if (partie.coups[i].couleur === couleur) compte[c.note]++;
+  });
+  return compte;
 }
 
 export function compter(analyse: Analyse, partie: PartieLue, couleur: Couleur): Record<Niveau, number> {

@@ -13,13 +13,13 @@ import {
   type PartieChessCom,
   type PartiesDuMois,
 } from './lib/chesscom.ts';
-import { garderAnalyse, garderNom, garderRecente, lireAnalyse, toutEffacer } from './lib/memoire.ts';
+import { garderAnalyse, garderNom, garderDerniereVue, garderRecente, lireAnalyse, lireDerniereVue, lireNom, toutEffacer } from './lib/memoire.ts';
 import { ouvrirMoteur, type Moteur } from './lib/moteur.ts';
-import { ErreurPgn, finSurEchiquier, lirePgn, lireSuite, type PartieLue } from './lib/partie.ts';
+import { ErreurPgn, estTerminee, finSurEchiquier, lirePgn, lireSuite, type PartieLue } from './lib/partie.ts';
 import { APERCU, CODE_SOURCE } from './reglages.ts';
 import { ecranAccueil } from './ui/accueil.ts';
 import { h, partiesDe } from './ui/dom.ts';
-import { cleMois, ecranListe, type ContenuListe } from './ui/liste.ts';
+import { cleMois, ecranListe, type ContenuListe, type Suivi } from './ui/liste.ts';
 import { ecranRevue, type OptionsRevue, type Revue } from './ui/revue.ts';
 
 const contenu = document.getElementById('contenu')!;
@@ -27,6 +27,13 @@ const contenu = document.getElementById('contenu')!;
 // ---------- mémoire de la visite ----------
 let joueur: { nom: string; mois: Mois[] } | null = null;
 const moisLus = new Map<string, PartiesDuMois>();
+/** Heure du dernier appel à chess.com, par mois. */
+const verifies = new Map<string, number>();
+/** Parties apparues depuis la dernière visite. Une partie ouverte n'est plus nouvelle. */
+const nouvelles = new Set<string>();
+/** Rafraîchit la liste affichée. Vide quand l'écran n'est pas la liste du mois le plus récent. */
+let actualiserEnDouce: (() => void) | null = null;
+const DELAI_AUTO = 60_000;
 let revue: Revue | null = null;
 let moteurs: Moteur[] = [];
 /** Annule ce que l'écran précédent avait lancé. */
@@ -56,10 +63,10 @@ function ecrireAdresse(lieu: Lieu, remplacer = false): void {
 }
 
 // ---------- écrans ----------
-function afficher(element: HTMLElement, titre: string): void {
+function afficher(element: HTMLElement, titre: string, garderPlace = false): void {
   contenu.replaceChildren(element);
   document.title = titre;
-  scrollTo(0, 0);
+  if (!garderPlace) scrollTo(0, 0);
 }
 
 function quitterEcran(): AbortSignal {
@@ -67,6 +74,7 @@ function quitterEcran(): AbortSignal {
   arret = new AbortController();
   revue?.detruire();
   revue = null;
+  actualiserEnDouce = null;
   return arret.signal;
 }
 
@@ -75,7 +83,7 @@ function fermerMoteurs(): void {
   moteurs = [];
 }
 
-function allerAccueil(erreur = '', nom = ''): void {
+function allerAccueil(erreur = '', nom = '', coller = false): void {
   quitterEcran();
   afficher(
     ecranAccueil(
@@ -104,12 +112,19 @@ function allerAccueil(erreur = '', nom = ''): void {
             if (e instanceof ErreurPgn) return e.message;
             throw e;
           }
+          if (!estTerminee(partie)) {
+            return "Cette partie n'a pas de résultat. Le site analyse seulement les parties terminées. Colle le PGN au complet, avec le résultat à la fin.";
+          }
+          // Si le nom gardé est dans la partie, on montre ses erreurs à lui et on lui dit « tu ».
+          const moi = lireNom();
+          const vue = moi && partie.noirs.toLowerCase() === moi ? 'black' : 'white';
+          const cestToi = !!moi && (vue === 'black' || partie.blancs.toLowerCase() === moi);
           ecrireAdresse({});
           allerRevue(partie, null, {
             titre: `${partie.blancs} contre ${partie.noirs}`,
             detail: 'Partie collée.',
-            vue: 'white',
-            cestToi: false,
+            vue,
+            cestToi,
             retour: { texte: "Retour à l'accueil", action: () => retourAccueil() },
           });
           return null;
@@ -117,6 +132,7 @@ function allerAccueil(erreur = '', nom = ''): void {
       },
       erreur,
       nom,
+      coller,
     ),
     "Analyse de parties d'échecs",
   );
@@ -144,13 +160,14 @@ const message = (e: unknown) =>
 
 async function allerJoueur(nomBrut: string, cle?: string, idPartie?: string): Promise<void> {
   const signal = quitterEcran();
-  const nom = nettoyerNom(nomBrut);
-  if (!nom) return allerAccueil('Ce nom chess.com ne semble pas valide.', nomBrut);
+  const lu = nettoyerNom(nomBrut);
+  if (!lu) return allerAccueil('Ce nom chess.com ne semble pas valide.', nomBrut);
+  const nom: string = lu;
   if (APERCU) {
     return allerAccueil("Cet aperçu ne peut pas appeler chess.com. La recherche marchera sur le vrai site.", nom);
   }
 
-  const dessiner = (mois: Mois[], choisi: Mois | null, c: ContenuListe) =>
+  const dessiner = (mois: Mois[], choisi: Mois | null, c: ContenuListe, garderPlace = false) =>
     afficher(
       ecranListe(nom, mois, choisi, c, {
         changerMois: (m) => {
@@ -162,9 +179,66 @@ async function allerJoueur(nomBrut: string, cle?: string, idPartie?: string): Pr
           allerPartie(nom, choisi, p);
         },
         reessayer: () => void allerJoueur(nom, cle, idPartie),
+        actualiser: () => void actualiser(),
+        collerPartie: () => {
+          ecrireAdresse({});
+          allerAccueil('', nom, true);
+          document.getElementById('pgn')?.focus();
+        },
       }),
       partiesDe(nom),
+      garderPlace,
     );
+
+  let occupe = false;
+  /** Redemande la liste à chess.com, sans enlever celle qui est à l'écran. */
+  async function actualiser(enDouce = false): Promise<void> {
+    if (!joueur || signal.aborted || occupe) return;
+    const connus = joueur.mois;
+    const montrer = (mois: Mois[], choisi: Mois, suivi: Partial<Suivi>) => {
+      const avaitFocus = document.activeElement?.id === 'actualiser';
+      const lues = moisLus.get(`${nom}/${cleMois(choisi)}`)!;
+      dessiner(mois, choisi, { etat: 'pret', contenu: lues, arrivee: false, suivi: { ...suiviDe(choisi), ...suivi } }, true);
+      if (avaitFocus) document.getElementById('actualiser')?.focus();
+    };
+    const affiche = connus.find((m) => cleMois(m) === cle) ?? connus[0];
+    occupe = true;
+    if (!enDouce) montrer(connus, affiche, { occupe: true });
+    try {
+      const mois = await listerMois(nom, { signal, frais: true });
+      const recent = mois[0];
+      const lues = await lirePartiesDuMois(nom, recent, { signal, frais: true });
+      if (signal.aborted) return;
+      joueur = { nom, mois };
+      const trouvees = retenir(recent, lues);
+      occupe = false;
+      if (enDouce && !trouvees) return montrer(mois, affiche, {});
+      // Une nouvelle partie est toujours dans le mois le plus récent : on y va.
+      const cible = trouvees ? recent : affiche;
+      if (cleMois(cible) !== cleMois(affiche)) {
+        cle = cleMois(cible);
+        ecrireAdresse({ joueur: nom, mois: cle });
+      }
+      montrer(mois, cible, { bilan: { trouvees } });
+    } catch (e) {
+      occupe = false;
+      if (signal.aborted) return;
+      if (!enDouce) montrer(connus, affiche, { bilan: { erreur: message(e) } });
+    }
+  }
+
+  /** Garde un mois lu, et rend le nombre de parties jamais vues sur cet appareil. */
+  function retenir(m: Mois, lues: PartiesDuMois): number {
+    moisLus.set(`${nom}/${cleMois(m)}`, lues);
+    verifies.set(`${nom}/${cleMois(m)}`, Date.now());
+    if (!lues.parties.length) return 0;
+    const vue = lireDerniereVue(nom);
+    const recentes = vue === null ? [] : lues.parties.filter((p) => p.fin > vue);
+    for (const p of recentes) nouvelles.add(p.id);
+    if (vue === null || lues.parties[0].fin > vue) garderDerniereVue(nom, lues.parties[0].fin);
+    return recentes.length;
+  }
+  const suiviDe = (m: Mois): Suivi => ({ verifie: verifies.get(`${nom}/${cleMois(m)}`) ?? Date.now(), occupe: false, nouvelles, bilan: null });
 
   if (joueur?.nom !== nom) {
     dessiner([], null, { etat: 'chargement' });
@@ -188,7 +262,7 @@ async function allerJoueur(nomBrut: string, cle?: string, idPartie?: string): Pr
   if (arrivee) {
     dessiner(mois, choisi, { etat: 'chargement' });
     try {
-      moisLus.set(cache, await lirePartiesDuMois(nom, choisi, { signal }));
+      retenir(choisi, await lirePartiesDuMois(nom, choisi, { signal, frais: choisi === mois[0] }));
     } catch (e) {
       if (signal.aborted) return;
       return dessiner(mois, choisi, { etat: 'erreur', message: message(e) });
@@ -198,10 +272,17 @@ async function allerJoueur(nomBrut: string, cle?: string, idPartie?: string): Pr
   const lues = moisLus.get(cache)!;
   const partie = idPartie ? lues.parties.find((p) => p.id === idPartie) : undefined;
   if (partie) return allerPartie(nom, choisi, partie);
-  dessiner(mois, choisi, { etat: 'pret', contenu: lues, arrivee });
+  dessiner(mois, choisi, { etat: 'pret', contenu: lues, arrivee, suivi: suiviDe(choisi) });
+  if (choisi !== mois[0]) return;
+  // On revient de chess.com ou d'une analyse : la liste se met à jour toute seule, au plus une fois par minute.
+  actualiserEnDouce = () => {
+    if (Date.now() - (verifies.get(cache) ?? 0) > DELAI_AUTO) void actualiser(true);
+  };
+  actualiserEnDouce();
 }
 
 function allerPartie(nom: string, mois: Mois | null, p: PartieChessCom): void {
+  nouvelles.delete(p.id);
   const retour = {
     texte: 'Retour à la liste',
     action: () => {
@@ -298,4 +379,7 @@ function suivreAdresse(): void {
 document.getElementById('marque')!.addEventListener('click', retourAccueil);
 if (CODE_SOURCE) document.getElementById('code-source')!.append(h('a', { href: CODE_SOURCE }, 'Code source'), '.');
 addEventListener('popstate', suivreAdresse);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') actualiserEnDouce?.();
+});
 suivreAdresse();

@@ -68,19 +68,21 @@ function aLaFile<T>(tache: () => Promise<T>): Promise<T> {
 export interface Options {
   signal?: AbortSignal;
   fetch?: Fetch;
+  /** Demande à chess.com ce qu'il a de plus récent, sans se fier à la copie du navigateur. */
+  frais?: boolean;
   /** Pauses entre les essais, en millisecondes. */
   pauses?: number[];
 }
 
-async function lireJson(url: string, options: Options): Promise<unknown> {
+async function lireJson(url: string, options: Options): Promise<{ donnees: unknown; maj: number | null }> {
   const aller = options.fetch ?? fetch;
   const pauses = options.pauses ?? [800, 2500];
   for (let essai = 0; ; essai++) {
     options.signal?.throwIfAborted();
     let erreur: ErreurChessCom;
     try {
-      const reponse = await aller(url, { signal: options.signal });
-      if (reponse.ok) return await reponse.json();
+      const reponse = await aller(url, { signal: options.signal, cache: options.frais ? 'no-cache' : 'default' });
+      if (reponse.ok) return { donnees: await reponse.json(), maj: Date.parse(reponse.headers.get('last-modified') ?? '') || null };
       if (reponse.status === 404 || reponse.status === 410) {
         throw new ErreurChessCom('introuvable', "chess.com ne trouve pas ce nom. Vérifie l'orthographe.");
       }
@@ -100,9 +102,8 @@ async function lireJson(url: string, options: Options): Promise<unknown> {
 
 /** Mois où le joueur a des parties, du plus récent au plus ancien. */
 export async function listerMois(nom: string, options: Options = {}): Promise<Mois[]> {
-  const donnees = (await aLaFile(() =>
-    lireJson(`${RACINE}/${encodeURIComponent(nom)}/games/archives`, options),
-  )) as { archives?: string[] };
+  const lu = await aLaFile(() => lireJson(`${RACINE}/${encodeURIComponent(nom)}/games/archives`, options));
+  const donnees = lu.donnees as { archives?: string[] };
   return (donnees.archives ?? [])
     .map((u) => u.match(/\/(\d{4})\/(\d{2})$/))
     .filter((m) => m !== null)
@@ -184,15 +185,16 @@ export interface PartiesDuMois {
   parties: PartieChessCom[];
   /** Nombre de parties laissées de côté parce que ce sont des variantes. */
   variantes: number;
+  /** Moment où chess.com a mis cette liste à jour, s'il le dit. */
+  maj: number | null;
 }
 
 /** Parties d'un mois, de la plus récente à la plus ancienne. */
 export async function lirePartiesDuMois(nom: string, mois: Mois, options: Options = {}): Promise<PartiesDuMois> {
-  const donnees = (await aLaFile(() =>
-    lireJson(`${RACINE}/${encodeURIComponent(nom)}/games/${mois.annee}/${mois.mois}`, options),
-  )) as { games?: PartieBrute[] };
+  const lu = await aLaFile(() => lireJson(`${RACINE}/${encodeURIComponent(nom)}/games/${mois.annee}/${mois.mois}`, options));
+  const donnees = lu.donnees as { games?: PartieBrute[] };
   const brutes = donnees.games ?? [];
   const parties = brutes.map((b) => convertirPartie(b, nom)).filter((p) => p !== null);
   parties.sort((a, b) => b.fin - a.fin);
-  return { parties, variantes: brutes.length - parties.length };
+  return { parties, variantes: brutes.length - parties.length, maj: lu.maj };
 }

@@ -25,6 +25,22 @@ export const NIVEAUX: Record<Niveau, { nom: string; pluriel: string; barres: num
   grosse: { nom: 'Grosse erreur', pluriel: 'Grosses erreurs', barres: 3 },
 };
 
+/** Note d'un coup, les bons aussi. Aucun superlatif : la note dit ce que le moteur mesure, rien de plus. */
+export type Note = Niveau | 'meilleur' | 'bon' | 'correct' | 'force';
+
+export const NOTES: Record<Note, { nom: string; pluriel: string }> = {
+  meilleur: { nom: 'Meilleur coup', pluriel: 'Meilleurs' },
+  bon: { nom: 'Bon coup', pluriel: 'Bons' },
+  correct: { nom: 'Correct', pluriel: 'Corrects' },
+  revoir: NIVEAUX.revoir,
+  erreur: NIVEAUX.erreur,
+  grosse: NIVEAUX.grosse,
+  force: { nom: 'Seul coup possible', pluriel: 'Forcés' },
+};
+
+/** Au-dessous de cette perte, en points de pourcentage, un coup est « bon ». Au-dessus, il est « correct ». */
+export const SEUIL_BON = 2;
+
 const PLAFOND_CP = 1000;
 const MULTIPLICATEUR = -0.00368208;
 

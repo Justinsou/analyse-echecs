@@ -3,13 +3,13 @@ import type { Api } from 'chessground/api';
 import type { DrawShape } from 'chessground/draw';
 import type { Dests, Key } from 'chessground/types';
 import { Chess } from 'chess.js';
-import { compter, type Analyse } from '../lib/analyse.ts';
-import { chances, classer, NIVEAUX, type Couleur, type Evaluation, type Niveau } from '../lib/evaluation.ts';
-import { direCoup, expliquer, resumer, type Explication } from '../lib/explication.ts';
+import { compterNotes, type Analyse } from '../lib/analyse.ts';
+import { chances, classer, NOTES, type Couleur, type Evaluation, type Note } from '../lib/evaluation.ts';
+import { conseiller, direCoup, direEffet, expliquer, resumer, type Explication } from '../lib/explication.ts';
 import { lireSuite, sanFrancais, type EtapeSuite, type PartieLue } from '../lib/partie.ts';
 import { creerGraphique, type Graphique } from './graphique.ts';
 import { h, pluriel, texteChances } from './dom.ts';
-import { marqueNiveau } from './marque.ts';
+import { marqueNiveau, marqueNote } from './marque.ts';
 
 export interface OptionsRevue {
   partie: PartieLue;
@@ -64,6 +64,8 @@ export function ecranRevue(options: OptionsRevue): Revue {
 
   // ---------- plateau ----------
   const boite = h('div', { class: 'boite-plateau' });
+  /** Note du coup, posée sur le coin de sa case d'arrivée. */
+  const jeton = h('div', { class: 'jeton', 'aria-hidden': 'true', hidden: true });
   const barre = h('div', { class: 'barre-eval', 'aria-hidden': 'true' }, h('div', { class: 'part-suivi' }), h('span', { class: 'valeur' }));
   const joueurHaut = h('p', { class: 'joueur' });
   const joueurBas = h('p', { class: 'joueur' });
@@ -127,7 +129,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
       'div',
       { class: 'colonne-plateau' },
       joueurHaut,
-      h('div', { class: 'plateau-et-barre' }, barre, h('div', { class: 'cadre-plateau' }, boite)),
+      h('div', { class: 'plateau-et-barre' }, barre, h('div', { class: 'cadre-plateau' }, boite, jeton)),
       joueurBas,
       h('div', { class: 'navigation' }, debut, avant, apres, fin),
       annonce,
@@ -266,9 +268,9 @@ export function ecranRevue(options: OptionsRevue): Revue {
         const [orig, dest] = cases(analyse!.positions[demiCoup - 1].suite[0]);
         fleches.push({ orig, dest, brush: 'meilleur' });
       }
-    } else if (analyse && coup && analyse.coups[demiCoup - 1].niveau) {
+    } else if (analyse && coup && !['meilleur', 'force'].includes(analyse.coups[demiCoup - 1].note)) {
       const reponse = analyse.positions[demiCoup].suite[0];
-      if (reponse) {
+      if (reponse && analyse.coups[demiCoup - 1].niveau) {
         const [orig, dest] = cases(reponse);
         fleches.push({ orig, dest, brush: 'reponse' });
       }
@@ -298,6 +300,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
       plateauActif = aToi;
       plateau.redrawAll();
     }
+    poserJeton(!suite && !essai && analyse && coup ? analyse.coups[demiCoup - 1].note : null, coup?.uci.slice(2, 4));
     const niveau = !suite && !essai && analyse && coup ? analyse.coups[demiCoup - 1].niveau : null;
     boite.dataset.niveau = niveau ?? '';
 
@@ -322,6 +325,21 @@ export function ecranRevue(options: OptionsRevue): Revue {
     afficherCarte();
     graphique?.placer(demiCoup);
     marquerCoupCourant();
+  }
+
+  function poserJeton(note: Note | null, arrivee = ''): void {
+    jeton.hidden = !note;
+    if (!note) return;
+    const colonne = arrivee.charCodeAt(0) - 97;
+    const rangee = Number(arrivee[1]) - 1;
+    const x = vue === 'white' ? colonne : 7 - colonne;
+    const y = vue === 'white' ? 7 - rangee : rangee;
+    // Au bord droit et en haut, le jeton rentre dans la case pour ne pas sortir du plateau.
+    jeton.style.left = `${(Math.min(x + 1, 7.86) / 8) * 100}%`;
+    jeton.style.top = `${(Math.max(y, 0.14) / 8) * 100}%`;
+    const marque = marqueNote(note);
+    jeton.replaceChildren(marque);
+    jeton.className = `jeton ${marque.className.replace('niveau ', '')}`;
   }
 
   function afficherBarre(): void {
@@ -349,8 +367,8 @@ export function ecranRevue(options: OptionsRevue): Revue {
   }
 
   /** « Cd7 (le cavalier va en d7) » : la notation, puis les mots pour qui ne la lit pas. */
-  function coupEnMots(san: string, classe: string): Node[] {
-    return [h('strong', { class: classe }, sanFrancais(san)), document.createTextNode(` (${direCoup(san)})`)];
+  function coupEnMots(e: EtapeSuite, classe: string): Node[] {
+    return [h('strong', { class: classe }, sanFrancais(e.san)), document.createTextNode(` (${direCoup(e.san, e.prise)})`)];
   }
 
   function expliquerCoup(n: number): Explication {
@@ -395,10 +413,10 @@ export function ecranRevue(options: OptionsRevue): Revue {
     const arreter = bouton('Arrêter', () => aller(demiCoup));
     const bonCoup = lireSuite(fenDe(demiCoup - 1), analyse!.positions[demiCoup - 1].suite.slice(0, 1))[0];
     const gain = x.gain ? h('p', {}, x.gain) : null;
-    const solution = bonCoup ? h('p', {}, 'Le coup de Stockfish est ', ...coupEnMots(bonCoup.san, 'bon'), '.') : null;
+    const solution = bonCoup ? h('p', {}, 'Le coup de Stockfish est ', ...coupEnMots(bonCoup, 'bon'), '. ', direEffet(fenDe(demiCoup - 1), bonCoup.uci) ?? '') : null;
     const enTete = (t: string) => h('div', { class: 'titre-coup' }, h('h2', {}, t), repere);
     const garder = (...n: (Node | null)[]) => n.filter((e): e is Node => !!e);
-    if (statut === 'trouve') return garder(enTete(`Oui, ${sanFrancais(etape!.san)}`), h('p', {}, "C'est le coup de Stockfish."), gain, h('div', { class: 'actions' }, arreter));
+    if (statut === 'trouve') return garder(enTete(`Oui, ${sanFrancais(etape!.san)}`), h('p', {}, `C'est le coup de Stockfish. ${direEffet(fenDe(demiCoup - 1), etape!.uci) ?? ''}`), gain, h('div', { class: 'actions' }, arreter));
     if (statut === 'bon') return garder(enTete(`Oui, ${sanFrancais(etape!.san)} est bon aussi`), solution, gain, h('div', { class: 'actions' }, arreter));
     if (statut === 'reponse') return garder(enTete('La réponse'), solution, gain, h('div', { class: 'actions' }, arreter));
     const memeCoup = etape?.uci === coup.uci;
@@ -421,8 +439,18 @@ export function ecranRevue(options: OptionsRevue): Revue {
     const titre = h('h2', {}, nomDuCoup(demiCoup));
     if (!analyse || !a) return [titre];
     if (!a.niveau) {
-      const texte = coup.san.endsWith('#') ? 'Échec et mat.' : a.estLeMeilleur ? 'Le meilleur coup selon Stockfish.' : 'Rien à signaler.';
-      return [titre, h('p', { class: 'aide' }, texte)];
+      const avant = fenDe(demiCoup - 1);
+      const prefere = lireSuite(avant, analyse.positions[demiCoup - 1].suite.slice(0, 1))[0];
+      const tete = h('div', { class: 'titre-coup' }, titre, marqueNote(a.note, true));
+      const effet = direEffet(avant, coup.uci);
+      if (a.note === 'force') return [tete, h('p', {}, "Aucun autre coup n'était permis.")];
+      if (a.note === 'meilleur' || !prefere) return [tete, h('p', {}, a.estLeMeilleur ? 'Le coup choisi par Stockfish. ' : '', effet ?? '')];
+      return [
+        tete,
+        h('p', {}, 'Stockfish préfère ', ...coupEnMots(prefere, 'bon'), '. ', direEffet(avant, prefere.uci) ?? ''),
+        h('p', { class: 'aide' }, a.note === 'bon' ? "L'écart entre les deux est minime." : `${chancesDe(coup.couleur)} passent de ${texteChances(a.avant)} à ${texteChances(a.apres)}.`),
+        h('div', { class: 'actions' }, bouton('Voir le coup préféré', () => voirSuite('bonne'))),
+      ];
     }
     const x = expliquerCoup(demiCoup);
     const bonCoup = lireSuite(fenDe(demiCoup - 1), analyse.positions[demiCoup - 1].suite.slice(0, 1))[0];
@@ -431,7 +459,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
     if (bonCoup) actions.append(bouton('Voir le bon coup', () => voirSuite('bonne')));
     return [
       h('div', { class: 'titre-coup' }, titre, marqueNiveau(a.niveau, true), repere),
-      ...(bonCoup ? [h('p', {}, 'Il fallait jouer ', ...coupEnMots(bonCoup.san, 'bon'), '. ', x.gain ?? '')] : []),
+      ...(bonCoup ? [h('p', {}, 'Il fallait jouer ', ...coupEnMots(bonCoup, 'bon'), '. ', x.gain ?? direEffet(fenDe(demiCoup - 1), bonCoup.uci) ?? '')] : []),
       h('p', {}, x.consequence),
       ...(a.mat ? [] : [h('p', { class: 'aide' }, `${chancesDe(coup.couleur)} passent de ${texteChances(a.avant)} à ${texteChances(a.apres)}.`)]),
       actions,
@@ -452,9 +480,11 @@ export function ecranRevue(options: OptionsRevue): Revue {
       phrases.push(r.occasions === 1 ? "Une fois, l'erreur suit une erreur de l'autre joueur : une occasion ratée." : `${r.occasions} fois, l'erreur suit une erreur de l'autre joueur : des occasions ratées.`);
     }
     const pires = r.pires.slice(0, 3);
+    const conseil = conseiller(partie, analyse, vue);
     return [
       titre,
       h('p', {}, phrases.join(' ')),
+      ...(conseil ? [h('p', { class: 'conseil' }, h('strong', {}, 'Conseil. '), conseil)] : []),
       h('p', { class: 'aide' }, pires.length > 1 ? 'Les coups qui ont coûté le plus cher' : 'Le coup à revoir'),
       h(
         'ul',
@@ -480,11 +510,12 @@ export function ecranRevue(options: OptionsRevue): Revue {
         lignes.push(ligne);
       }
       const niveau = analyse?.coups[i].niveau;
+      const note = analyse?.coups[i].note;
       const b = h(
         'button',
         { type: 'button', class: `coup ${niveau ? `niveau-${niveau}` : ''}`, onclick: () => aller(i + 1) },
         sanFrancais(c.san),
-        niveau ? marqueNiveau(niveau) : null,
+        note ? marqueNote(note) : null,
       );
       boutonsCoups.push(b);
       ligne.append(b);
@@ -519,17 +550,25 @@ export function ecranRevue(options: OptionsRevue): Revue {
   function dessinerBilan(nouvelle = false): void {
     if (!analyse) return;
     const a = analyse;
-    const compte = compter(a, partie, vue);
-    const p = a.precision[vue];
     bilan.hidden = false;
+    const camps = [options.vue, autre(options.vue)];
+    const comptes = camps.map((c) => compterNotes(a, partie, c));
+    const noms = options.cestToi ? ['Toi', "L'autre"] : camps.map((c) => (c === 'white' ? 'Blancs' : 'Noirs'));
+    const lignes = (['meilleur', 'bon', 'correct', 'revoir', 'erreur', 'grosse', 'force'] as Note[]).filter((n) => n !== 'force' || comptes.some((c) => c.force));
     chiffres.replaceChildren(
       h(
-        'dl',
-        { class: 'comptes-bilan' },
-        ...(['grosse', 'erreur', 'revoir'] as Niveau[]).map((n) =>
-          h('div', {}, h('dt', {}, marqueNiveau(n), compte[n] === 1 ? NIVEAUX[n].nom : NIVEAUX[n].pluriel), h('dd', {}, String(compte[n]))),
+        'table',
+        { class: 'notes' },
+        h('caption', { class: 'cache' }, 'Nombre de coups de chaque note, pour chaque joueur'),
+        h('thead', {}, h('tr', {}, h('td', {}), ...noms.map((n) => h('th', { scope: 'col' }, n)))),
+        h(
+          'tbody',
+          {},
+          ...lignes.map((n) =>
+            h('tr', {}, h('th', { scope: 'row' }, h('span', { class: 'nom-note' }, marqueNote(n), NOTES[n].pluriel)), ...comptes.map((c) => h('td', { class: c[n] ? '' : 'zero' }, String(c[n])))),
+          ),
+          h('tr', {}, h('th', { scope: 'row' }, 'Précision'), ...camps.map((c) => h('td', {}, a.precision[c] === null ? 'Aucune' : texteChances(a.precision[c])))),
         ),
-        h('div', {}, h('dt', {}, 'Précision'), h('dd', {}, p === null ? 'Aucune' : texteChances(p))),
       ),
     );
     graphique = creerGraphique(partie, a, vue, aller, nouvelle);
@@ -558,7 +597,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
 
   // ---------- démarrage ----------
   const pinceau = (cle: string, color: string, lineWidth: number) => ({ key: cle, color, opacity: 0.9, lineWidth });
-  const jeton = (nom: string) => getComputedStyle(document.documentElement).getPropertyValue(nom).trim();
+  const couleur = (nom: string) => getComputedStyle(document.documentElement).getPropertyValue(nom).trim();
   plateau = Chessground(boite, {
     fen: partie.fenDepart,
     orientation: vue,
@@ -567,7 +606,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
     premovable: { enabled: false },
     movable: { free: false, showDests: true, events: { after: (orig, dest) => void essayer(orig, dest) } },
     animation: { enabled: mouvement, duration: 160 },
-    drawable: { enabled: false, visible: true, brushes: { meilleur: pinceau('meilleur', jeton('--fleche'), 12), reponse: pinceau('reponse', jeton('--fleche-reponse'), 7) } as never },
+    drawable: { enabled: false, visible: true, brushes: { meilleur: pinceau('meilleur', couleur('--fleche'), 12), reponse: pinceau('reponse', couleur('--fleche-reponse'), 7) } as never },
   });
   document.addEventListener('keydown', surTouche);
   const taille = new ResizeObserver(() => plateau.redrawAll());

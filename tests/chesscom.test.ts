@@ -39,6 +39,12 @@ describe('appels', () => {
       ['test-1', 'black', 'perdu', 'par mat', 'Adversaire_A'],
     ]);
   });
+  it("actualiser contourne la copie du navigateur et lit l'heure de la liste", async () => {
+    const f = vi.fn(async (_u: unknown, _o?: RequestInit) => new Response(JSON.stringify(DECEMBRE), { headers: { 'last-modified': 'Tue, 22 Dec 2026 21:00:00 GMT' } }));
+    const r = await lirePartiesDuMois('joueur-test', { annee: '2026', mois: '12' }, { fetch: f as typeof fetch, frais: true });
+    expect(f.mock.calls[0][1]?.cache).toBe('no-cache');
+    expect(r.maj).toBe(Date.UTC(2026, 11, 22, 21));
+  });
   it('ne réessaie pas un nom introuvable', async () => {
     const f = vi.fn(async () => reponse({ message: 'User not found.' }, 404));
     await expect(listerMois('x9', { fetch: f, pauses })).rejects.toMatchObject({ code: 'introuvable' });

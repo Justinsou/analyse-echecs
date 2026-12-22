@@ -1,5 +1,6 @@
-// Marque de gravité du site : une, deux ou trois barres. La forme suffit, la couleur s'ajoute.
-import { NIVEAUX, type Niveau } from '../lib/evaluation.ts';
+// Marques du site. Une erreur : une, deux ou trois barres. Un bon coup : un jeton de feutre plein, à moitié ou vide.
+// La forme suffit, la couleur s'ajoute.
+import { NIVEAUX, NOTES, type Niveau, type Note } from '../lib/evaluation.ts';
 import { h, svg } from './dom.ts';
 
 export function marqueNiveau(niveau: Niveau, avecTexte = false): HTMLElement {
@@ -12,4 +13,18 @@ export function marqueNiveau(niveau: Niveau, avecTexte = false): HTMLElement {
     ),
   );
   return h('span', { class: `niveau niveau-${niveau}` }, dessin, h('span', { class: avecTexte ? '' : 'cache' }, nom));
+}
+
+/** Marque de n'importe quelle note, bonne ou mauvaise. */
+export function marqueNote(note: Note, avecTexte = false): HTMLElement {
+  if (note === 'revoir' || note === 'erreur' || note === 'grosse') return marqueNiveau(note, avecTexte);
+  const rond = svg('circle', { cx: 7, cy: 7, r: 5, class: 'rond' });
+  const formes: Record<typeof note, SVGElement[]> = {
+    meilleur: [svg('circle', { cx: 7, cy: 7, r: 6, class: 'plein' })],
+    bon: [rond, svg('path', { d: 'M7 2a5 5 0 0 1 0 10z', class: 'plein' })],
+    correct: [rond],
+    force: [svg('rect', { x: 2, y: 5.8, width: 10, height: 2.4, class: 'plein' })],
+  };
+  const dessin = svg('svg', { viewBox: '0 0 14 14', class: 'barres', 'aria-hidden': 'true' }, ...formes[note]);
+  return h('span', { class: `niveau note-${note}` }, dessin, h('span', { class: avecTexte ? '' : 'cache' }, NOTES[note].nom));
 }

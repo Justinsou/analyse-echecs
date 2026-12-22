@@ -127,9 +127,28 @@ export function garderRecente(r: Recente): void {
   }
 }
 
+const VU = 'vu:';
+
+/** Fin de la partie la plus récente déjà montrée pour ce joueur. Sert à marquer les nouvelles. */
+export function lireDerniereVue(nom: string): number | null {
+  try {
+    return Number(coffre()?.getItem(VU + nom)) || null;
+  } catch {
+    return null;
+  }
+}
+
+export function garderDerniereVue(nom: string, fin: number): void {
+  try {
+    coffre()?.setItem(VU + nom, String(fin));
+  } catch {
+    /* tant pis : la prochaine visite ne marquera pas les nouvelles */
+  }
+}
+
 /** Efface de cet appareil le nom, les parties récentes et les analyses. */
 export function toutEffacer(): void {
   const c = coffre();
   if (!c) return;
-  for (const k of Object.keys(c)) if (k === NOM || k === RECENTES || k.startsWith(PREFIXE)) c.removeItem(k);
+  for (const k of Object.keys(c)) if (k === NOM || k === RECENTES || k.startsWith(PREFIXE) || k.startsWith(VU)) c.removeItem(k);
 }

@@ -1,5 +1,5 @@
 // Lit un PGN et prépare tout ce qu'il faut pour rejouer la partie.
-import { Chess } from 'chess.js';
+import { Chess, type PieceSymbol } from 'chess.js';
 import type { Couleur } from './evaluation.ts';
 
 export interface Coup {
@@ -77,6 +77,8 @@ export interface EtapeSuite {
   uci: string;
   fen: string;
   echec: boolean;
+  /** Pièce prise par ce coup. */
+  prise?: PieceSymbol;
 }
 
 /** Rejoue une suite de coups UCI à partir d'une position. S'arrête au premier coup illégal. */
@@ -86,12 +88,19 @@ export function lireSuite(fen: string, uci: string[]): EtapeSuite[] {
   for (const u of uci) {
     try {
       const c = jeu.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
-      etapes.push({ san: c.san, uci: u, fen: c.after, echec: /[+#]$/.test(c.san) });
+      etapes.push({ san: c.san, uci: u, fen: c.after, echec: /[+#]$/.test(c.san), prise: c.captured });
     } catch {
       break;
     }
   }
   return etapes;
+}
+
+export const nombreDeCoups = (fen: string): number => new Chess(fen).moves().length;
+
+/** Le site n'aide jamais pendant une partie : il faut un résultat, ou une fin sur l'échiquier. */
+export function estTerminee(partie: PartieLue): boolean {
+  return partie.resultat !== '*' || finSurEchiquier(partie.coups.at(-1)!.fen) !== null;
 }
 
 /** Fin de partie sur l'échiquier : mat, nulle immédiate, ou null si la partie continue. */
