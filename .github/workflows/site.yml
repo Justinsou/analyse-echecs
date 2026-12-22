@@ -1,0 +1,47 @@
+name: Mettre le site en ligne
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  construire:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+        env:
+          # La licence GPL demande un lien vers le code source dans le pied de page.
+          VITE_CODE_SOURCE: https://github.com/${{ github.repository }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: ./dist
+
+  publier:
+    # GitHub Pages demande un dépôt public avec un compte gratuit.
+    if: ${{ !github.event.repository.private }}
+    needs: construire
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploiement.outputs.page_url }}
+    steps:
+      - id: deploiement
+        uses: actions/deploy-pages@v5
