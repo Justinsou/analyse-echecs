@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { EXEMPLES } from '../src/exemples.ts';
-import { ErreurPgn, finSurEchiquier, lireCoupEcrit, lirePgn, lireSuite, sanFrancais } from '../src/lib/partie.ts';
+import { ErreurPgn, finSurEchiquier, lireCoupEcrit, lirePgn, lireSuite } from '../src/lib/partie.ts';
+import { fr } from '../src/textes/fr.ts';
 import { DECEMBRE } from './fixtures.ts';
 
 describe('lecture du PGN', () => {
-  it.each(EXEMPLES)('$titre se rejoue légalement jusqu’au mat', (e) => {
+  it.each(EXEMPLES)('$id se rejoue légalement jusqu’au mat', (e) => {
     const p = lirePgn(e.pgn);
     expect(p.coups.at(-1)!.san).toMatch(/#$/);
     expect(finSurEchiquier(p.coups.at(-1)!.fen)).toBe('mat');
@@ -28,7 +29,7 @@ describe('lecture du PGN', () => {
 });
 
 it('écrit les coups avec les lettres françaises', () => {
-  expect(['Nf3', 'Qxd7+', 'Rad1', 'Bb5', 'Kf1', 'e8=Q#', 'exd8=N', 'O-O', 'bxc3'].map(sanFrancais)).toEqual([
+  expect(['Nf3', 'Qxd7+', 'Rad1', 'Bb5', 'Kf1', 'e8=Q#', 'exd8=N', 'O-O', 'bxc3'].map(fr.notation)).toEqual([
     'Cf3', 'Dxd7+', 'Tad1', 'Fb5', 'Rf1', 'e8=D#', 'exd8=C', 'O-O', 'bxc3',
   ]);
 });
@@ -61,7 +62,8 @@ describe('partie collée', () => {
     try {
       lirePgn(pgn);
     } catch (e) {
-      return (e as Error).message;
+      const { raison, detail } = e as ErreurPgn;
+      return [raison, detail].filter(Boolean).join(' ');
     }
     return null;
   };
@@ -71,10 +73,10 @@ describe('partie collée', () => {
     expect(p.blancs).toBe('Rémi');
   });
   it('dit ce qui ne va pas', () => {
-    expect(erreur('https://www.chess.com/game/live/1')).toMatch(/lien/);
-    expect(erreur('[Variant "Chess960"]\n[Result "1-0"]\n\n1. e4 e5 1-0')).toMatch(/variante \(Chess960\)/);
-    expect(erreur('[Result "1-0"]\n\n1. e4 1-0\n\n[Result "0-1"]\n\n1. d4 0-1')).toMatch(/plus d'une partie/);
-    expect(erreur('salut')).toMatch(/lisible/);
+    expect(erreur('https://www.chess.com/game/live/1')).toBe('lien');
+    expect(erreur('[Variant "Chess960"]\n[Result "1-0"]\n\n1. e4 e5 1-0')).toBe('variante Chess960');
+    expect(erreur('[Result "1-0"]\n\n1. e4 1-0\n\n[Result "0-1"]\n\n1. d4 0-1')).toBe('plusieurs');
+    expect(erreur('salut')).toBe('illisible');
     expect(erreur('[Variant "Standard"]\n[Result "1-0"]\n\n1. e4 e5 1-0')).toBeNull();
   });
 });

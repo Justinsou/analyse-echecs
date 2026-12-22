@@ -1,6 +1,7 @@
 // Garde les analyses et le dernier nom dans le navigateur du visiteur. Rien ne sort de l'appareil.
 import { PROFONDEUR, type Position } from './analyse.ts';
 import type { Evaluation, Niveau } from './evaluation.ts';
+import type { Menace, MenacesDuCoup } from './menaces.ts';
 
 const PREFIXE = 'analyse:2:';
 const NOM = 'dernier-nom';
@@ -9,6 +10,8 @@ export interface AnalyseGardee {
   positions: Position[];
   /** Erreurs du joueur, pour la liste des parties. */
   compte: Record<Niveau, number>;
+  /** Absent dans les analyses faites avant la recherche de menaces. */
+  menaces?: Record<number, MenacesDuCoup>;
 }
 
 interface Compacte {
@@ -17,6 +20,14 @@ interface Compacte {
   d: number;
   p: [string, string][];
   c: [number, number, number];
+  /** Menaces : demi-coup, contre, pour. Une menace s'écrit « 3 e2e4 e7e5 », et « 0 » veut dire que ce n'est pas un mat. */
+  m?: [number, string, string][];
+}
+
+const ecrireMenace = (m: Menace | null) => (m ? [m.mat ?? 0, ...m.suite].join(' ') : '');
+function lireMenace(s: string): Menace | null {
+  const [mat, ...suite] = s.split(' ');
+  return suite.length ? { mat: Number(mat) || null, suite } : null;
 }
 
 const ecrireEval = (e: Evaluation) =>
@@ -45,6 +56,7 @@ export function lireAnalyse(id: string): AnalyseGardee | null {
     return {
       positions: v.p.map(([e, s]) => ({ evaluation: lireEval(e), suite: s ? s.split(' ') : [] })),
       compte: { revoir: v.c[0], erreur: v.c[1], grosse: v.c[2] },
+      menaces: v.m && Object.fromEntries(v.m.map(([n, c, p]) => [n, { contre: lireMenace(c), pour: lireMenace(p) }])),
     };
   } catch {
     return null;
@@ -59,6 +71,7 @@ export function garderAnalyse(id: string, a: AnalyseGardee): void {
     d: PROFONDEUR,
     p: a.positions.map((p) => [ecrireEval(p.evaluation), p.suite.join(' ')]),
     c: [a.compte.revoir, a.compte.erreur, a.compte.grosse],
+    m: a.menaces && Object.entries(a.menaces).map(([n, x]) => [Number(n), ecrireMenace(x.contre), ecrireMenace(x.pour)]),
   };
   const texte = JSON.stringify(valeur);
   for (let essai = 0; essai < 4; essai++) {
@@ -143,6 +156,24 @@ export function garderDerniereVue(nom: string, fin: number): void {
     coffre()?.setItem(VU + nom, String(fin));
   } catch {
     /* tant pis : la prochaine visite ne marquera pas les nouvelles */
+  }
+}
+
+const LANGUE = 'langue';
+
+export function lireLangue(): string | null {
+  try {
+    return coffre()?.getItem(LANGUE) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function garderLangue(l: string): void {
+  try {
+    coffre()?.setItem(LANGUE, l);
+  } catch {
+    /* tant pis : le site suivra la langue du navigateur */
   }
 }
 

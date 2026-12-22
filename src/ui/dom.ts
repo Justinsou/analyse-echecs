@@ -25,11 +25,3 @@ export function svg(nom: string, attributs: Record<string, string | number> = {}
   el.append(...enfants);
   return el;
 }
-
-const pourcent = new Intl.NumberFormat('fr-CA', { maximumFractionDigits: 0 });
-export const texteChances = (n: number) => `${pourcent.format(n)}\u00a0%`;
-
-/** « Parties de Paul », « Parties d'Erik ». Le h reste avec « de », on ne sait pas s'il est aspiré. */
-export const partiesDe = (nom: string) => `Parties ${/^[aeiouy]/i.test(nom) ? "d'" : 'de '}${nom}`;
-
-export const pluriel = (n: number, un: string, plusieurs = `${un}s`) => `${n} ${n > 1 ? plusieurs : un}`;

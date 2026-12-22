@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chances, classer, noterSansErreur, precisions, texteEvaluation, type Evaluation } from '../src/lib/evaluation.ts';
+import { chances, classer, noterSansErreur, precisions, type Evaluation } from '../src/lib/evaluation.ts';
 
 const cp = (valeur: number): Evaluation => ({ type: 'cp', valeur });
 const mat = (valeur: number): Evaluation => ({ type: 'mat', valeur });
@@ -74,10 +74,4 @@ describe('précision', () => {
     expect(p.white).toBeCloseTo(100);
   });
   it('ne donne rien sans coup', () => expect(precisions([cp(0)])).toEqual({ white: null, black: null }));
-});
-
-it('écrit les évaluations en français', () => {
-  expect([cp(140), cp(-30), cp(2), mat(-3), { type: 'mate', gagnant: 'white' } as Evaluation].map(texteEvaluation)).toEqual([
-    '+1,4', '−0,3', '0,0', 'Mat en 3', 'Mat',
-  ]);
 });

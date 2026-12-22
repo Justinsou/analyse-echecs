@@ -1,0 +1,388 @@
+// Tous les textes du site en français. `en.ts` a la même forme, et TypeScript refuse une clé oubliée.
+import type { PieceSymbol } from 'chess.js';
+import type { Couleur } from '../lib/evaluation.ts';
+import type { Cible, CoupADire, Fait, Sujet } from './types.ts';
+
+const NOMS: Record<PieceSymbol, [string, string]> = {
+  k: ['roi', 'le'],
+  q: ['dame', 'la'],
+  r: ['tour', 'la'],
+  b: ['fou', 'le'],
+  n: ['cavalier', 'le'],
+  p: ['pion', 'le'],
+};
+const LETTRES: Record<string, string> = { K: 'R', Q: 'D', R: 'T', B: 'F', N: 'C' };
+const le = (p: PieceSymbol) => `${NOMS[p][1]} ${NOMS[p][0]}`;
+const du = (p: PieceSymbol) => (NOMS[p][1] === 'la' ? `de la ${NOMS[p][0]}` : `du ${NOMS[p][0]}`);
+const nommer = (c: Cible) => `${le(c.piece)} en ${c.case}`;
+const camp = (c: Couleur): string => (c === 'white' ? 'les Blancs' : 'les Noirs');
+/** « tu perds » ou « les Noirs perdent ». */
+const v = (qui: Sujet, tu: string, ils: string) => (qui === 'tu' ? `tu ${tu}` : `${camp(qui)} ${ils}`);
+const maj = (t: string) => t[0].toUpperCase() + t.slice(1);
+const pluriel = (n: number, un: string, plusieurs = `${un}s`) => `${n} ${n > 1 ? plusieurs : un}`;
+const pourcent = new Intl.NumberFormat('fr-CA', { maximumFractionDigits: 0 });
+const formatMois = new Intl.DateTimeFormat('fr-CA', { month: 'long', year: 'numeric' });
+const formatJour = new Intl.DateTimeFormat('fr-CA', { day: 'numeric', month: 'long' });
+const formatMoment = new Intl.DateTimeFormat('fr-CA', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+const formatHeure = new Intl.DateTimeFormat('fr-CA', { hour: 'numeric', minute: '2-digit' });
+/** « 16 h 12 » ne se coupe pas au bout d'une ligne. */
+const lier = (t: string) => t.replace(/(\d) h (\d)/, '$1\u00a0h\u00a0$2');
+
+/** Du matériel, sans le nommer. */
+const MATERIEL = 'du matériel';
+
+function faire(f: Fait): string {
+  switch (f.quoi) {
+    case 'mat':
+      return 'fait échec et mat';
+    case 'echec':
+      return 'donne échec';
+    case 'double':
+      return `attaque en même temps ${nommer(f.cibles[0])} et ${nommer(f.cibles[1])}`;
+    case 'attaque':
+      return `attaque ${nommer(f.cible)}`;
+    case 'abri':
+      return `met à l'abri ${le(f.piece)}, qui était en danger`;
+    case 'protege':
+      return `protège ${nommer(f.cible)}`;
+    case 'roque':
+      return 'éloigne le roi du centre et sort la tour du coin';
+    case 'sort':
+      return `sort ${le(f.piece)} de sa case de départ`;
+  }
+}
+
+function enumerer(pieces: PieceSymbol[]): string {
+  const mots = (['q', 'r', 'b', 'n', 'p'] as PieceSymbol[]).flatMap((p) => {
+    const n = pieces.filter((x) => x === p).length;
+    if (!n) return [];
+    const [nom, article] = NOMS[p];
+    if (n === 1) return [`${article === 'la' ? 'une' : 'un'} ${nom}`];
+    return [`${['deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit'][n - 2]} ${nom}s`];
+  });
+  return mots.length > 1 ? `${mots.slice(0, -1).join(', ')} et ${mots.at(-1)}` : (mots[0] ?? '');
+}
+
+const contre = (p: PieceSymbol[]) => (p.length ? ` contre ${enumerer(p)}` : '');
+const ensuite = (coup: string, plusTard: boolean) => (plusTard ? `Ensuite, ${coup}` : coup);
+
+export const fr = {
+  code: 'fr-CA',
+  autreLangue: 'English',
+  titreSite: "Analyse de parties d'échecs",
+  description: 'Entre ton nom chess.com et vois tes erreurs, partie par partie. Gratuit, sans compte.',
+  allerAuContenu: 'Aller au contenu',
+  logo: 'Analyse de parties, accueil',
+  pied: {
+    source: "Les parties viennent de l'API publique de chess.com. Ce site n'est pas affilié à chess.com ni à Lichess. Analyse par ",
+    plateau: ', plateau et pièces de ',
+    themes: '. Les thèmes tactiques sont reconnus avec du code de ',
+    photo: '. Photo de ',
+    licence: '. Logiciel libre sous licence GPL 3.0, avec une partie sous AGPL 3.0.',
+    code: 'Code source',
+  },
+
+  notation: (san: string) => san.replace(/^[KQRBN]|(?<==)[QRBN]/g, (l) => LETTRES[l]),
+  pour100: (n: number) => `${pourcent.format(n)}\u00a0%`,
+  mois: (t: Date) => formatMois.format(t),
+  jour: (t: number) => formatJour.format(t),
+  moment: (t: number) => lier(formatMoment.format(t)),
+  heure: (t: number) => lier(formatHeure.format(t)),
+
+  blancs: 'Blancs',
+  noirs: 'Noirs',
+  /** Pour les lecteurs d'écran, après le nom du joueur. */
+  camp,
+  niveaux: { revoir: 'À revoir', erreur: 'Erreur', grosse: 'Grosse erreur' },
+  notes: {
+    meilleur: ['Meilleur coup', 'Meilleurs'],
+    bon: ['Bon coup', 'Bons'],
+    correct: ['Correct', 'Corrects'],
+    revoir: ['À revoir', 'À revoir'],
+    erreur: ['Erreur', 'Erreurs'],
+    grosse: ['Grosse erreur', 'Grosses erreurs'],
+    force: ['Seul coup possible', 'Forcés'],
+  },
+  erreurs: (n: number) => pluriel(n, 'erreur'),
+
+  accueil: {
+    titre: 'Vois tes erreurs, partie par partie',
+    chapeau: "Le site va chercher tes parties, les analyse sur ton appareil et t'explique ce que chaque erreur a coûté et te montre le bon coup.",
+    apercu: 'Dans cet aperçu, la recherche par nom est bloquée. Essaie une partie célèbre ou colle un PGN plus bas.',
+    nom: 'Ton nom chess.com',
+    voir: 'Voir mes parties',
+    aideNom: 'Ton nom seulement. Aucun mot de passe, aucun compte à créer.',
+    nomInvalide: 'Un nom chess.com contient seulement des lettres, des chiffres, des tirets et des barres de soulignement.',
+    nomVide: 'Entre ton nom chess.com pour continuer.',
+    recentes: 'Tes dernières parties ouvertes',
+    pasAnalysee: 'pas encore analysée',
+    aRevoir: (n: number) => `${pluriel(n, 'erreur')} à revoir`,
+    aucuneErreur: 'aucune erreur',
+    recente: (resultat: string, jour: string, etat: string) => `${resultat} le ${jour}, ${etat}`,
+    effacer: 'Effacer mon nom et mes analyses de cet appareil',
+    exemples: 'Essayer avec une partie célèbre',
+    coller: 'Coller une partie jouée ailleurs',
+    pgn: 'Partie en format PGN',
+    pgnVide: 'Colle une partie pour continuer.',
+    analyser: 'Analyser cette partie',
+  },
+  resultats: { gagne: 'Gagnée', perdu: 'Perdue', nulle: 'Nulle' },
+  contre: (nom: string) => `Contre ${nom}`,
+
+  /** Le h reste avec « de », on ne sait pas s'il est aspiré. */
+  partiesDe: (nom: string) => `Parties ${/^[aeiouy]/i.test(nom) ? "d'" : 'de '}${nom}`,
+  liste: {
+    analyser: 'Analyser',
+    aucuneErreur: 'Aucune erreur',
+    nouvelle: 'Nouvelle',
+    avec: { white: 'Avec les Blancs', black: 'Avec les Noirs' },
+    mois: 'Mois',
+    precedent: 'Mois précédent',
+    suivant: 'Mois suivant',
+    actualiser: 'Actualiser',
+    verification: 'Vérification',
+    demande: 'Je demande tes dernières parties à chess.com.',
+    trouvees: (n: number) => (n > 1 ? `${n} nouvelles parties, en haut de la liste.` : 'Ta nouvelle partie est en haut de la liste.'),
+    rien: (heure: string, maj: string | null) => `Rien de nouveau à ${heure}.${maj ? ` La liste de chess.com date de ${maj}.` : ''}`,
+    attends: ['Tu viens de finir une partie? Attends un peu et réessaie, ou ', 'colle ta partie ici', '.'],
+    verifie: (heure: string) => `Vérifié à ${heure}.`,
+    chargement: 'Chargement des parties',
+    reessayer: 'Réessayer',
+    variantes: (n: number) => `${pluriel(n, 'partie')} de variante (Chess960 et autres) ${n > 1 ? 'ne sont pas affichées' : "n'est pas affichée"}.`,
+    vide: 'Aucune partie à analyser ce mois-ci. Choisis un autre mois.',
+    plus: (n: number) => `Afficher plus de parties (${n} de plus)`,
+    compte: (n: number) => `${pluriel(n, 'partie')} ce mois. Choisis celle que tu veux comprendre.`,
+  },
+  raisons: {
+    checkmated: 'par mat',
+    resigned: 'par abandon',
+    timeout: 'au temps',
+    abandoned: 'partie quittée',
+    agreed: "d'un commun accord",
+    repetition: 'par répétition',
+    stalemate: 'par pat',
+    insufficient: 'matériel insuffisant',
+    '50move': 'règle des 50 coups',
+    timevsinsufficient: 'temps contre matériel insuffisant',
+  } as Record<string, string>,
+  cadence: {
+    jours: (n: number) => `${pluriel(n, 'jour')} par coup`,
+    minutes: (n: number) => `${String(n).replace('.', ',')} min`,
+    secondes: (n: number) => `${n} s`,
+  },
+
+  problemes: {
+    introuvable: "chess.com ne trouve pas ce nom. Vérifie l'orthographe.",
+    occupe: 'chess.com reçoit trop de demandes. Réessaie dans une minute.',
+    serveur: (statut: string) => `chess.com a répondu avec une erreur (${statut}). Réessaie plus tard.`,
+    reseau: 'Impossible de joindre chess.com. Vérifie ta connexion et réessaie.',
+    inconnu: 'Quelque chose a mal tourné. Recharge la page et réessaie.',
+    nomInvalide: 'Ce nom chess.com ne semble pas valide.',
+    apercu: 'Cet aperçu ne peut pas appeler chess.com. La recherche marchera sur le vrai site.',
+    aucunePartie: (nom: string) => `${nom} n'a encore aucune partie terminée sur chess.com.`,
+    illisible: 'Partie illisible',
+    sansCoup: 'Cette partie ne contient aucun coup à analyser.',
+    moteur: "L'analyse s'est arrêtée. Le moteur n'a pas pu continuer sur cet appareil.",
+  },
+  pgn: {
+    lien: "C'est un lien, pas une partie. Copie plutôt le texte de la partie, le PGN, ou entre ton nom chess.com plus haut.",
+    variante: (nom: string) => `Cette partie est une variante (${nom}). Le site analyse seulement les échecs classiques.`,
+    plusieurs: "Il y a plus d'une partie dans ce texte. Colle une seule partie à la fois.",
+    illisible: "Ce texte n'est pas une partie lisible. Copie le PGN au complet et réessaie.",
+    vide: 'Cette partie ne contient aucun coup.',
+    sansResultat: "Cette partie n'a pas de résultat. Le site analyse seulement les parties terminées. Colle le PGN au complet, avec le résultat à la fin.",
+  },
+
+  revue: {
+    versAccueil: "Retour à l'accueil",
+    versListe: 'Retour à la liste',
+    collee: 'Partie collée.',
+    entre: (blancs: string, noirs: string) => `${blancs} contre ${noirs}`,
+    exemple: (detail: string) => `Partie historique donnée en exemple. ${detail}.`,
+    detail: (resultat: 'gagne' | 'perdu' | 'nulle', couleur: Couleur, raison: string, cadence: string) =>
+      `${[{ gagne: 'Tu as gagné', perdu: 'Tu as perdu', nulle: 'Partie nulle' }[resultat], couleur === 'white' ? 'avec les Blancs' : 'avec les Noirs', raison].filter(Boolean).join(' ')}. ${cadence}.`,
+    voirSurChessCom: 'Voir sur chess.com',
+    debut: 'Début',
+    fin: 'Fin',
+    reculer: 'Reculer',
+    avancer: 'Avancer',
+    precedente: 'Erreur précédente',
+    suivante: 'Erreur suivante',
+    premiere: 'Première erreur',
+    bilan: 'Revoir le bilan',
+    mesErreurs: 'Mes erreurs',
+    sesErreurs: 'Ses erreurs',
+    joueurSuivi: 'Joueur suivi',
+    precision: 'La précision suit la formule publique de Lichess. Elle sera différente de celle de chess.com.',
+    coupAffiche: 'Le coup affiché',
+    tousLesCoups: 'Tous les coups',
+    mat: 'Mat',
+    rang: (n: number, sur: number) => `${n} sur ${sur}`,
+    rangCache: 'Erreur ',
+    toi: 'Toi',
+    lui: "L'autre",
+    tableau: 'Nombre de coups de chaque note, pour chaque joueur',
+    lignePrecision: 'Précision',
+    courbe: (qui: Sujet) => `${qui === 'tu' ? 'Tes chances de gagner' : `Les chances de gagner des ${qui === 'white' ? 'Blancs' : 'Noirs'}`} pendant la partie`,
+    avancement: "Avancement de l'analyse",
+    preparation: "Préparation de l'analyse",
+    enCours: (pour100: number, reste: string) => `Analyse en cours, ${pour100} %${reste}`,
+    presqueFini: ', presque fini',
+    encoreSecondes: (n: number) => `, encore environ ${n} secondes`,
+    encoreMinutes: (n: number) => `, encore environ ${pluriel(n, 'minute')}`,
+    relancer: "Relancer l'analyse",
+    // La carte du coup.
+    ilFallait: 'Il fallait jouer ',
+    prefere: 'Stockfish préfère ',
+    choisi: 'Le coup choisi par Stockfish. ',
+    force: "Aucun autre coup n'était permis.",
+    voirPourquoi: 'Voir pourquoi',
+    voirBon: 'Voir le bon coup',
+    voirPrefere: 'Voir le coup préféré',
+    passent: (qui: Sujet, avant: string, apres: string) => `${chancesDe(qui)} passent de ${avant} à ${apres}.`,
+    dejaJouee: (qui: Sujet, reste: string) => `La partie était déjà jouée. ${chancesDe(qui)} restent à ${reste}.`,
+    minime: "L'écart entre les deux est minime.",
+    matDejaForce: "L'adversaire avait déjà un mat forcé. Ce coup ne change pas le résultat.",
+    dejaPerdue: 'La partie était déjà perdue selon Stockfish.',
+    // Une suite de Stockfish.
+    avec: (coup: string) => `Avec ${coup}`,
+    apres: (coup: string) => `Après ${coup}`,
+    suite: 'La suite calculée par Stockfish. Avance pour la voir coup par coup.',
+    revenir: 'Revenir à la partie',
+    // Le bilan.
+    depart: 'Position de départ',
+    patience: 'Tu peux déjà rejouer la partie pendant que ça calcule.',
+    aRetenir: 'À retenir de cette partie',
+    sansErreur: (coups: number) => `Aucune erreur à revoir sur ${pluriel(coups, 'coup')}.`,
+    total: (n: number, coups: number) => `${pluriel(n, 'erreur')} à revoir sur ${pluriel(coups, 'coup')}.`,
+    moment: (n: number, sur: number, quand: 'debut' | 'milieu' | 'fin') => {
+      const ou = { debut: 'dans les dix premiers coups', milieu: 'entre le coup 11 et le coup 25', fin: 'après le coup 25' }[quand];
+      return n === sur ? `Elles arrivent toutes ${ou}.` : `${n} sur ${sur} arrivent ${ou}.`;
+    },
+    occasions: (n: number) =>
+      n === 1 ? "Une fois, l'erreur suit une erreur de l'autre joueur : une occasion ratée." : `${n} fois, l'erreur suit une erreur de l'autre joueur : des occasions ratées.`,
+    conseil: 'Conseil. ',
+    pires: (n: number): string => (n > 1 ? 'Les coups qui ont coûté le plus cher' : 'Le coup à revoir'),
+    matPermis: 'mat permis',
+    matManque: 'mat manqué',
+    deA: (avant: string, apres: string) => `${avant} à ${apres}`,
+    entrainer: "M'entraîner sur ces erreurs",
+    // L'entraînement.
+    voirReponse: 'Voir la réponse',
+    arreter: 'Arrêter',
+    coupDeStockfish: 'Le coup de Stockfish est ',
+    oui: (coup: string) => `Oui, ${coup}`,
+    ouiAussi: (coup: string) => `Oui, ${coup} est bon aussi`,
+    cestLeCoup: "C'est le coup de Stockfish. ",
+    reponse: 'La réponse',
+    aJouer: (qui: Sujet) => (qui === 'tu' ? "C'est à toi de jouer" : `C'est aux ${qui === 'white' ? 'Blancs' : 'Noirs'} de jouer`),
+    verificationDe: (coup: string) => `Vérification de ${coup}`,
+    pas: (coup: string) => `Pas ${coup}`,
+    regarde: 'Stockfish regarde ton coup.',
+    memeCoup: "C'est le coup joué dans la partie. Cherche autre chose.",
+    rate: 'Ce coup coûte aussi des chances de gagner. Essaie encore.',
+    trouveMieux: (coup: string) => `Dans la partie, le coup était ${coup}. Trouve mieux sur le plateau.`,
+    coupInvalide: 'Ce coup ne se joue pas dans cette position.',
+    coupVide: 'Écris un coup pour continuer.',
+    tonCoup: 'Ton coup, par exemple Cf3 ou g1f3',
+    verifier: 'Vérifier',
+    ecrire: 'Écrire le coup au clavier',
+    // Les fiches.
+    fiche: (titre: string) => `Fiche : ${titre}`,
+    exercer: "S'exercer sur Lichess",
+    lireSur: (site: string) => `En lire plus sur ${site}`,
+  },
+
+  explication: {
+    materiel: MATERIEL,
+    coup(c: CoupADire): string {
+      if (c.roque) return c.roque === 'grand' ? 'grand roque' : 'petit roque';
+      const verbe = c.prend ? (c.prise ? `prend ${le(c.prise)} en` : 'prend en') : 'va en';
+      return `${le(c.piece)} ${verbe} ${c.case}${c.promotion ? ` et devient ${NOMS[c.promotion][0]}` : ''}`;
+    },
+    effet: (faits: Fait[]) => `Ce coup ${faits.map(faire).join(' et ')}.`,
+    faisaitMat: (coup: string) => `${coup} faisait mat tout de suite.`,
+    forcaitMat: (coup: string, n: number) => `${coup} forçait le mat en ${n} coups.`,
+    reprend: (coup: string, qui: Sujet, quoi: PieceSymbol[] | null) => `Dans la suite de ${coup}, ${v(qui, 'reprends', 'reprennent')} ${quoi ? enumerer(quoi) : MATERIEL}.`,
+    gagne: (coup: string, qui: Sujet, quoi: PieceSymbol[] | null, pour: PieceSymbol[] = []) =>
+      `Dans la suite de ${coup}, ${v(qui, 'gagnes', 'gagnent')} ${quoi ? enumerer(quoi) + contre(pour) : MATERIEL}.`,
+    permetMat: 'Ce coup permet le mat.',
+    matAvec: (coup: string) => `L'adversaire fait mat avec ${coup}.`,
+    matForce: (coup: string, n: number) => `L'adversaire peut forcer le mat en ${n} coups. Ça commence par ${coup}.`,
+    /** La réponse de l'adversaire, avec ce qu'elle prend ou ce qu'elle fait. */
+    reponse(coup: string, prise: (Cible & { vientDeJouer: boolean }) | null, faits: Fait[]): string {
+      const debut = `L'adversaire répond ${coup}`;
+      if (prise) return `${debut} et prend ${prise.vientDeJouer ? `${le(prise.piece)} qui vient de jouer` : nommer(prise)}.`;
+      const [un, deux] = faits;
+      if (!un) return `${debut}.`;
+      if (un.quoi === 'echec') return deux ? `${debut}, ${faire(un)} et ${faire(deux)}.` : `${debut}, avec échec.`;
+      return `${debut} et ${faire(un)}.`;
+    },
+    laissePasserMat: 'Ce coup laisse passer un mat forcé.',
+    perd: (qui: Sujet) => `Dans la suite, ${v(qui, 'perds', 'perdent')} ${MATERIEL}.`,
+    aPerdu: (qui: Sujet, quoi: PieceSymbol[], pour: PieceSymbol[]) => `Au bout de la suite, ${v(qui, 'as perdu', 'ont perdu')} ${enumerer(quoi)}${contre(pour)}.`,
+    reprendPasTout: (qui: Sujet) => `${maj(v(qui, 'ne reprends pas tout', 'ne reprennent pas tout'))} ce que l'autre vient de prendre.`,
+    rateGain: (qui: Sujet) => `${maj(v(qui, 'rates', 'ratent'))} un gain.`,
+    plusDeRoque: (qui: Sujet) => `${maj(v(qui, 'ne peux plus', 'ne peuvent plus'))} roquer.`,
+    rienPerdu: "Rien n'est perdu tout de suite, mais la position devient moins bonne.",
+    rienPerduAuBout: "Au bout de la suite, rien n'est perdu, mais la position devient moins bonne.",
+    moinsBonne: 'La position devient moins bonne selon Stockfish.',
+  },
+
+  /** Ce que la recherche de thèmes et de menaces ajoute. `plusTard` : pas tout de suite, au coup suivant. */
+  idees: {
+    fourchette(coup: string, cibles: Cible[], echec: boolean, plusTard: boolean): string {
+      const noms = cibles.map(nommer);
+      const quoi = echec ? `donne échec et attaque ${noms[0]} en même temps` : `attaque en même temps ${noms.slice(0, -1).join(', ')} et ${noms.at(-1)}`;
+      return `${ensuite(coup, plusTard)} ${quoi} : c'est une fourchette.`;
+    },
+    cestUneFourchette: "C'est une fourchette.",
+    echecDecouvert: (coup: string, part: PieceSymbol, derriere: Cible, plusTard: boolean) =>
+      `${plusTard ? 'Ensuite, avec' : 'Avec'} ${coup}, ${le(part)} s'écarte et c'est ${nommer(derriere)} qui donne échec : c'est un échec à la découverte.`,
+    decouverte: (coup: string, part: PieceSymbol, derriere: Cible, cible: Cible, plusTard: boolean) =>
+      `${plusTard ? 'Ensuite, avec' : 'Avec'} ${coup}, ${le(part)} s'écarte et ouvre la ligne ${du(derriere.piece)} en ${derriere.case} vers ${nommer(cible)} : c'est une attaque à la découverte.`,
+    defenseur: (coup: string, prise: PieceSymbol, protegee: Cible, plusTard: boolean) =>
+      `${ensuite(coup, plusTard)} prend ${le(prise)} qui protégeait ${nommer(protegee)}.`,
+    ilProtegeait: (protegee: Cible) => `La pièce prise protégeait ${nommer(protegee)}.`,
+    menaceMat: (coup: string, n: number) => (n > 1 ? `menace mat en ${n} coups, avec ${coup}` : `menace de faire mat avec ${coup}`),
+    menacePrise: (cible: Cible) => `menace de prendre ${nommer(cible)}`,
+    menaceGain: (coup: string, quoi: PieceSymbol[]) => `menace ${coup}, qui gagnerait ${enumerer(quoi)}`,
+    adversaireMenace: (coup: string, menace: string) => `L'adversaire répond ${coup} et ${menace}.`,
+    bonCoupMenace: (menace: string) => `Ce coup ${menace}.`,
+    mauvaisePrise: (memePiece: boolean): string => (memePiece ? "C'était la bonne prise, mais pas avec le bon pion." : "C'était la bonne prise, mais pas avec la bonne pièce."),
+    roiSort: (qui: Sujet, coup: string) => `Dans la suite, ${qui === 'tu' ? 'ton roi' : `le roi des ${qui === 'white' ? 'Blancs' : 'Noirs'}`} joue ${coup} et ${v(qui, 'ne peux plus', 'ne peuvent plus')} roquer.`,
+    dameTot: (qui: Sujet) => `${maj(v(qui, 'sors', 'sortent'))} la dame alors qu'il reste d'autres pièces à sortir.`,
+    pionInutile: (qui: Sujet) => `${maj(v(qui, 'pousses', 'poussent'))} un pion au lieu de sortir une pièce.`,
+    pionCentre: (qui: Sujet) => `${maj(v(qui, 'pousses', 'poussent'))} un pion de côté au lieu de jouer au centre.`,
+    pieceRejouee: (qui: Sujet, piece: PieceSymbol) => `${maj(v(qui, 'rejoues', 'rejouent'))} ${le(piece)} déjà sorti au lieu de sortir une autre pièce.`,
+  },
+
+  conseils: {
+    mats: (n: number, sur: number) => `${pluriel(n, 'erreur')} sur ${sur} permet${n > 1 ? 'tent' : ''} un mat. Avant de jouer, regarde tous les échecs que l'autre peut donner.`,
+    prises: (n: number, sur: number) => `${pluriel(n, 'erreur')} sur ${sur} perdent du matériel dès la réponse de l'autre. Avant de jouer, regarde ce qu'il peut prendre.`,
+    occasions: (n: number, sur: number) => `${pluriel(n, 'erreur')} sur ${sur} suivent une erreur de l'autre. Après chacun de ses coups, demande-toi ce qu'il vient de changer.`,
+  },
+
+  /** Titre, puis deux ou trois phrases. Écrites pour ce site. Les sources sont dans `lib/fiches.ts`. */
+  fiches: {
+    developpement: ['sortir ses pièces', "Au début, chaque coup compte. Sors tes cavaliers et tes fous d'abord, une pièce à la fois. Rejouer la même pièce ou pousser un pion de côté laisse le temps à l'autre de sortir les siennes."],
+    dame: ['la dame sortie trop tôt', "La dame vaut cher, alors elle doit fuir dès qu'une petite pièce l'attaque. L'autre sort ses pièces en la chassant, et toi tu perds des coups. Sors d'abord tes cavaliers et tes fous."],
+    centre: ['le centre', "Les cases e4, d4, e5 et d5 sont les plus importantes au début. Un pion au centre prend de la place et ouvre le chemin de tes fous et de ta dame. Une pièce au centre peut aller partout."],
+    roque: ['le roque', "Au centre, le roi est facile à attaquer. Le roque le met à l'abri et sort la tour du coin en un seul coup. Dès que le roi bouge, le roque est perdu, alors roque assez tôt."],
+    sansDefense: ['les pièces sans défense', "Une pièce que rien ne protège peut se faire prendre gratuitement. Quand tu bouges une pièce, regarde ce qu'elle protégeait. Avant de lâcher ta pièce, vérifie que chacune des tiennes est protégée ou loin du danger."],
+    fourchette: ['la fourchette', "Une seule pièce en attaque deux en même temps. L'autre ne peut en sauver qu'une. Le cavalier est le plus dangereux, parce qu'il saute par-dessus les autres. Méfie-toi quand deux de tes pièces sont à un saut de cavalier de la même case."],
+    decouverte: ["l'attaque à la découverte", "Une pièce s'écarte et ouvre la ligne d'une autre, placée derrière elle. Les deux peuvent menacer quelque chose en même temps. Regarde toujours ce qu'il y a derrière la pièce que l'autre peut bouger."],
+    defenseur: ['prendre le défenseur', "Si une pièce en protège une autre, on peut prendre celle qui protège. L'autre pièce reste alors sans défense. Demande-toi laquelle de tes pièces fait tout le travail."],
+    menace: ["ce que l'autre veut faire", "Après chaque coup de l'autre, demande-toi ce qu'il jouerait si tu passais ton tour. S'il gagne quelque chose, règle ça d'abord, ou trouve une menace plus forte."],
+    matPermis: ["les échecs de l'autre", "Avant de jouer, regarde tous les échecs que l'autre pourra donner, même ceux qui ont l'air ridicules. Garde une case où ton roi peut s'enfuir."],
+    matManque: ['chercher le mat', "Quand le roi de l'autre est à découvert, regarde d'abord tous tes échecs, un par un, puis ses réponses. Il n'en a souvent qu'une ou deux, alors c'est facile à calculer."],
+  } as Record<IdFiche, [string, string]>,
+};
+
+function chancesDe(qui: Sujet): string {
+  if (qui === 'tu') return 'Tes chances de gagner';
+  return `Les chances de gagner ${qui === 'white' ? 'des Blancs' : 'des Noirs'}`;
+}
+
+export type IdFiche = 'developpement' | 'dame' | 'centre' | 'roque' | 'sansDefense' | 'fourchette' | 'decouverte' | 'defenseur' | 'menace' | 'matPermis' | 'matManque';
+export type Textes = typeof fr;

@@ -1,18 +1,23 @@
 // Parties historiques, pour essayer le site sans nom chess.com.
 // Elles servent d'exemple et de test. Ce ne sont les parties d'aucun utilisateur.
 
+import type { Langue } from './textes/index.ts';
+
 export interface Exemple {
   id: string;
-  titre: string;
-  detail: string;
+  titre: Record<Langue, string>;
+  detail: Record<Langue, string>;
+  /** Nom des Noirs en anglais, quand il se traduit. */
+  noirsEn?: string;
   pgn: string;
 }
 
 export const EXEMPLES: Exemple[] = [
   {
     id: 'exemple-opera',
-    titre: "La partie de l'Opéra",
-    detail: 'Morphy contre deux amateurs, Paris, 1858',
+    titre: { fr: "La partie de l'Opéra", en: 'The Opera Game' },
+    detail: { fr: 'Morphy contre deux amateurs, Paris, 1858', en: 'Morphy vs two amateurs, Paris, 1858' },
+    noirsEn: 'Duke of Brunswick and Count Isouard',
     pgn: `[White "Paul Morphy"]
 [Black "Duc de Brunswick et comte Isouard"]
 [Date "1858.??.??"]
@@ -22,8 +27,8 @@ export const EXEMPLES: Exemple[] = [
   },
   {
     id: 'exemple-immortelle',
-    titre: "L'Immortelle",
-    detail: 'Anderssen contre Kieseritzky, Londres, 1851',
+    titre: { fr: "L'Immortelle", en: 'The Immortal Game' },
+    detail: { fr: 'Anderssen contre Kieseritzky, Londres, 1851', en: 'Anderssen vs Kieseritzky, London, 1851' },
     pgn: `[White "Adolf Anderssen"]
 [Black "Lionel Kieseritzky"]
 [Date "1851.??.??"]
@@ -33,8 +38,8 @@ export const EXEMPLES: Exemple[] = [
   },
   {
     id: 'exemple-toujours-jeune',
-    titre: 'La Toujours jeune',
-    detail: 'Anderssen contre Dufresne, Berlin, 1852',
+    titre: { fr: 'La Toujours jeune', en: 'The Evergreen Game' },
+    detail: { fr: 'Anderssen contre Dufresne, Berlin, 1852', en: 'Anderssen vs Dufresne, Berlin, 1852' },
     pgn: `[White "Adolf Anderssen"]
 [Black "Jean Dufresne"]
 [Date "1852.??.??"]

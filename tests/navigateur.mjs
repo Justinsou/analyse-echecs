@@ -212,6 +212,90 @@ const essais = {
     assert.equal(await debordement(page), 0);
     assert.deepEqual(page.erreurs, []);
   },
+  async 'anglais : choix de langue, revue, fiche et entraînement'() {
+    const FRANCAIS = /[éèêàçù«»]|\b(le|les|une|des|ton|tes|coups?|partie|avec|dans|pour|erreurs?)\b/i;
+    const page = await nouvelle({ locale: 'en-CA' });
+    // Tout ce qui se lit, à l'œil ou au lecteur d'écran, sauf le bouton qui mène au français.
+    const lire = () =>
+      page.evaluate(() => {
+        const b = document.body.cloneNode(true);
+        b.querySelectorAll('.langue, script, style, [hidden]').forEach((e) => e.remove());
+        const attributs = [...b.querySelectorAll('*')].flatMap((e) => ['aria-label', 'title', 'alt', 'placeholder'].map((a) => e.getAttribute(a)).filter(Boolean));
+        return [document.title, ...attributs, ...(b.textContent ?? '').split(/(?<=[.!?:])\s|\n/)].map((t) => t.trim()).filter(Boolean);
+      });
+    const sansFrancais = async (ou) => assert.deepEqual((await lire()).filter((t) => FRANCAIS.test(t)), [], ou);
+
+    await page.goto(base);
+    assert.equal(await page.evaluate(() => document.documentElement.lang.slice(0, 2)), 'en', 'la première visite suit le navigateur');
+    await sansFrancais('accueil');
+    await page.screenshot({ path: `${captures}/en-accueil.png` });
+    // Changer de langue garde ce qui est écrit, et le choix reste au prochain passage.
+    await page.locator('#nom').fill('joueur-test');
+    await page.locator('.langue').first().click();
+    await page.getByRole('button', { name: 'Voir mes parties' }).waitFor();
+    assert.equal(await page.locator('#nom').inputValue(), 'joueur-test');
+    await page.reload();
+    await page.getByRole('button', { name: 'Voir mes parties' }).waitFor();
+    await page.goto(`${base}?lang=en`);
+    assert.equal(await page.evaluate(() => document.documentElement.lang.slice(0, 2)), 'en', "un lien peut choisir l'anglais");
+    await page.goto(base);
+    assert.equal(await page.evaluate(() => document.documentElement.lang.slice(0, 2)), 'en');
+
+    await page.locator('#nom').fill('inconnu');
+    await page.keyboard.press('Enter');
+    await page.getByText("chess.com can't find").waitFor();
+    await sansFrancais("nom introuvable");
+    await page.locator('#nom').fill('joueur-test');
+    await page.keyboard.press('Enter');
+    await page.locator('.ligne-partie').first().waitFor();
+    assert.deepEqual((await lire()).filter((t) => FRANCAIS.test(t)), [], 'liste');
+    await page.screenshot({ path: `${captures}/en-liste.png` });
+    await page.getByRole('button', { name: /Adversaire_A/ }).click();
+    // Aller-retour pendant le calcul : l'analyse continue.
+    await page.locator('.langue').first().click();
+    await page.locator('.langue').first().click();
+    await analyseFinie(page);
+    await sansFrancais('bilan');
+    await page.screenshot({ path: `${captures}/en-bilan.png` });
+    await page.keyboard.press('Home');
+    const total = await page.locator('.coups .coup').count();
+    let fiches = 0;
+    for (let i = 0; i < total; i++) {
+      await page.keyboard.press('ArrowRight');
+      await sansFrancais(`coup ${i + 1}`);
+      const fiche = page.locator('.fiche');
+      if (await fiche.count()) {
+        fiches++;
+        for (const a of await fiche.locator('a').all()) assert.match(await a.getAttribute('href'), /^https:\/\/(lichess\.org\/training\/|en\.wiki)/);
+      }
+    }
+    assert.ok(fiches > 0, 'au moins une erreur a sa fiche');
+    // La position ne bouge pas quand on change de langue.
+    const titre = await page.locator('.carte-coup h2').innerText();
+    await page.locator('.langue').first().click();
+    assert.notEqual(await page.locator('.carte-coup h2').count(), 0);
+    await page.locator('.langue').first().click();
+    assert.equal(await page.locator('.carte-coup h2').innerText(), titre);
+
+    // Une partie collée, avec ses messages d'erreur, puis l'entraînement.
+    await page.goto(base);
+    await page.locator('details summary').first().click();
+    await page.locator('textarea').fill('not a game');
+    await page.locator('textarea').press('Tab');
+    await page.keyboard.press('Enter');
+    await page.getByText(/readable game/).waitFor();
+    await sansFrancais('partie illisible');
+    await page.locator('textarea').fill('1. f3 e5 2. g4 Qh4#');
+    await page.locator('textarea').press('Tab');
+    await page.keyboard.press('Enter');
+    await analyseFinie(page);
+    await sansFrancais('partie collée');
+    await page.getByRole('button', { name: /Practi[cs]e/ }).first().click();
+    await sansFrancais('entraînement');
+    await page.screenshot({ path: `${captures}/en-entrainement.png` });
+    assert.equal(await debordement(page), 0);
+    assert.deepEqual(page.erreurs, []);
+  },
 };
 
 if (process.env.FICHIER) {

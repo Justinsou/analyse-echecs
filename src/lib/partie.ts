@@ -1,5 +1,6 @@
 // Lit un PGN et prépare tout ce qu'il faut pour rejouer la partie.
 import { Chess, type PieceSymbol } from 'chess.js';
+import { fr } from '../textes/fr.ts';
 import type { Couleur } from './evaluation.ts';
 
 export interface Coup {
@@ -18,22 +19,26 @@ export interface PartieLue {
   fenDepart: string;
   premierTrait: Couleur;
   coups: Coup[];
-  blancs: string;
-  noirs: string;
+  /** Null quand le PGN ne donne pas le nom. */
+  blancs: string | null;
+  noirs: string | null;
   resultat: string;
   date: string | null;
 }
 
-export class ErreurPgn extends Error {}
+export type RaisonPgn = 'lien' | 'variante' | 'plusieurs' | 'illisible' | 'vide';
 
-const LETTRES: Record<string, string> = { K: 'R', Q: 'D', R: 'T', B: 'F', N: 'C' };
+/** `detail` : le nom de la variante. Le texte pour la personne est dans `textes/`. */
+export class ErreurPgn extends Error {
+  constructor(
+    readonly raison: RaisonPgn,
+    readonly detail = '',
+  ) {
+    super(raison);
+  }
+}
 
 const PIECES_ANGLAISES: Record<string, string> = { R: 'K', D: 'Q', T: 'R', F: 'B', C: 'N' };
-
-/** Notation française : « Nf3 » devient « Cf3 », « e8=Q » devient « e8=D ». */
-export function sanFrancais(san: string): string {
-  return san.replace(/^[KQRBN]|(?<==)[QRBN]/g, (l) => LETTRES[l]);
-}
 
 /** Une partie notée en français : « Cf3 » devient « Nf3 ». Les en-têtes et les commentaires ne changent pas. */
 function enAnglais(pgn: string): string {
@@ -43,24 +48,24 @@ function enAnglais(pgn: string): string {
 export function lirePgn(pgn: string): PartieLue {
   const jeu = new Chess();
   const texte = pgn.trim();
-  if (/^https?:\/\/\S+$/i.test(texte)) throw new ErreurPgn("C'est un lien, pas une partie. Copie plutôt le texte de la partie, le PGN, ou entre ton nom chess.com plus haut.");
+  if (/^https?:\/\/\S+$/i.test(texte)) throw new ErreurPgn('lien');
   // Sans ça, une variante jouable avec les règles classiques serait analysée de travers.
   const variante = texte.match(/^\s*\[Variant\s+"([^"]+)"\]/im)?.[1];
   if (variante && !/^(standard|chess|from position)$/i.test(variante)) {
-    throw new ErreurPgn(`Cette partie est une variante (${variante.slice(0, 30)}). Le site analyse seulement les échecs classiques.`);
+    throw new ErreurPgn('variante', variante.slice(0, 30));
   }
-  if ((texte.match(/^\s*\[Result\s/gim)?.length ?? 0) > 1) throw new ErreurPgn('Il y a plus d\'une partie dans ce texte. Colle une seule partie à la fois.');
+  if ((texte.match(/^\s*\[Result\s/gim)?.length ?? 0) > 1) throw new ErreurPgn('plusieurs');
   try {
     jeu.loadPgn(texte);
   } catch {
     try {
       jeu.loadPgn(enAnglais(texte));
     } catch {
-      throw new ErreurPgn("Ce texte n'est pas une partie lisible. Copie le PGN au complet et réessaie.");
+      throw new ErreurPgn('illisible');
     }
   }
   const historique = jeu.history({ verbose: true });
-  if (!historique.length) throw new ErreurPgn('Cette partie ne contient aucun coup.');
+  if (!historique.length) throw new ErreurPgn('vide');
 
   const entetes = jeu.getHeaders();
   const lire = (cle: string) => {
@@ -75,8 +80,8 @@ export function lirePgn(pgn: string): PartieLue {
   return {
     fenDepart,
     premierTrait,
-    blancs: lire('White') ?? 'Blancs',
-    noirs: lire('Black') ?? 'Noirs',
+    blancs: lire('White'),
+    noirs: lire('Black'),
     resultat: lire('Result') ?? '*',
     date: lire('UTCDate') ?? lire('Date'),
     coups: historique.map((c, i) => ({
@@ -128,7 +133,7 @@ export function lireCoupEcrit(fen: string, texte: string): string | null {
     (depart && permis.find((c) => c.from === depart[1] && c.to === depart[2])) ||
     permis.find((c) => nu(c.san) === roque) ||
     permis.find((c) => nu(c.san) === brut.replace('x', '').replace(/^[RDTFC](?=.)|(?<==)[DTFC]$/g, (l) => PIECES_ANGLAISES[l])) ||
-    permis.find((c) => nu(sanFrancais(c.san)).toLowerCase() === brut.replace('x', '').toLowerCase());
+    permis.find((c) => nu(fr.notation(c.san)).toLowerCase() === brut.replace('x', '').toLowerCase());
   return trouve ? trouve.from + trouve.to + (trouve.promotion ?? '') : null;
 }
 

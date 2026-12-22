@@ -1,6 +1,7 @@
 // Lecture des parties publiques avec l'API de chess.com, sans compte ni mot de passe.
 // Documentation : https://www.chess.com/announcements/view/published-data-api
 // Les appels se font un à la fois, comme la documentation le demande.
+import { T } from '../textes/index.ts';
 import type { Couleur } from './evaluation.ts';
 
 const RACINE = 'https://api.chess.com/pub/player';
@@ -11,10 +12,12 @@ export interface PartieChessCom {
   pgn: string;
   /** Date de fin, en millisecondes. */
   fin: number;
+  /** Brute, comme « 180+2 ». Voir `texteCadence`. */
   cadence: string;
   typeCadence: string;
   couleur: Couleur;
   resultat: 'gagne' | 'perdu' | 'nulle';
+  /** Code de chess.com, comme « checkmated ». */
   raison: string;
   adversaire: { nom: string; classement: number };
   classement: number;
@@ -30,9 +33,9 @@ export type CodeErreur = 'introuvable' | 'occupe' | 'reseau' | 'serveur';
 export class ErreurChessCom extends Error {
   constructor(
     readonly code: CodeErreur,
-    message: string,
+    readonly statut = '',
   ) {
-    super(message);
+    super(code);
   }
 }
 
@@ -84,16 +87,16 @@ async function lireJson(url: string, options: Options): Promise<{ donnees: unkno
       const reponse = await aller(url, { signal: options.signal, cache: options.frais ? 'no-cache' : 'default' });
       if (reponse.ok) return { donnees: await reponse.json(), maj: Date.parse(reponse.headers.get('last-modified') ?? '') || null };
       if (reponse.status === 404 || reponse.status === 410) {
-        throw new ErreurChessCom('introuvable', "chess.com ne trouve pas ce nom. Vérifie l'orthographe.");
+        throw new ErreurChessCom('introuvable');
       }
       erreur =
         reponse.status === 429
-          ? new ErreurChessCom('occupe', 'chess.com reçoit trop de demandes. Réessaie dans une minute.')
-          : new ErreurChessCom('serveur', `chess.com a répondu avec une erreur (${reponse.status}). Réessaie plus tard.`);
+          ? new ErreurChessCom('occupe')
+          : new ErreurChessCom('serveur', String(reponse.status));
     } catch (e) {
       if (options.signal?.aborted) throw e;
       if (e instanceof ErreurChessCom) throw e;
-      erreur = new ErreurChessCom('reseau', 'Impossible de joindre chess.com. Vérifie ta connexion et réessaie.');
+      erreur = new ErreurChessCom('reseau');
     }
     if (essai >= pauses.length) throw erreur;
     await attendre(pauses[essai], options.signal);
@@ -131,19 +134,6 @@ interface PartieBrute {
 
 const NULLES = new Set(['agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient']);
 
-const RAISONS: Record<string, string> = {
-  checkmated: 'par mat',
-  resigned: 'par abandon',
-  timeout: 'au temps',
-  abandoned: 'partie quittée',
-  agreed: "d'un commun accord",
-  repetition: 'par répétition',
-  stalemate: 'par pat',
-  insufficient: 'matériel insuffisant',
-  '50move': 'règle des 50 coups',
-  timevsinsufficient: 'temps contre matériel insuffisant',
-};
-
 export function convertirPartie(brute: PartieBrute, nom: string): PartieChessCom | null {
   // Les variantes (chess960, bughouse, etc.) ont d'autres règles : le site ne les analyse pas.
   if (brute.rules !== 'chess' || !brute.pgn) return null;
@@ -157,11 +147,11 @@ export function convertirPartie(brute: PartieBrute, nom: string): PartieChessCom
     url: brute.url,
     pgn: brute.pgn,
     fin: brute.end_time * 1000,
-    cadence: texteCadence(brute.time_control),
+    cadence: brute.time_control,
     typeCadence: brute.time_class,
     couleur,
     resultat,
-    raison: RAISONS[code] ?? '',
+    raison: code,
     adversaire: { nom: autre.username, classement: autre.rating },
     classement: moi.rating,
   };
@@ -172,13 +162,14 @@ export function texteCadence(brut: string): string {
   const jours = brut.match(/^1\/(\d+)$/);
   if (jours) {
     const n = Math.round(Number(jours[1]) / 86400);
-    return `${n} jour${n > 1 ? 's' : ''} par coup`;
+    return T().cadence.jours(n);
   }
   const direct = brut.match(/^(\d+)(?:\+(\d+))?$/);
   if (!direct) return brut;
   const s = Number(direct[1]);
-  const base = s < 60 ? `${s} s` : `${String(s / 60).replace('.', ',')} min`;
-  return direct[2] ? `${base} + ${direct[2]} s` : base;
+  const { minutes, secondes } = T().cadence;
+  const base = s < 60 ? secondes(s) : minutes(s / 60);
+  return direct[2] ? `${base} + ${secondes(Number(direct[2]))}` : base;
 }
 
 export interface PartiesDuMois {

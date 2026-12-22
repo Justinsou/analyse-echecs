@@ -19,24 +19,11 @@ export type Evaluation =
 
 export type Niveau = 'revoir' | 'erreur' | 'grosse';
 
-export const NIVEAUX: Record<Niveau, { nom: string; pluriel: string; barres: number }> = {
-  revoir: { nom: 'À revoir', pluriel: 'À revoir', barres: 1 },
-  erreur: { nom: 'Erreur', pluriel: 'Erreurs', barres: 2 },
-  grosse: { nom: 'Grosse erreur', pluriel: 'Grosses erreurs', barres: 3 },
-};
+/** Nombre de barres pleines de chaque niveau. Les noms sont dans `textes/`. */
+export const BARRES: Record<Niveau, number> = { revoir: 1, erreur: 2, grosse: 3 };
 
 /** Note d'un coup, les bons aussi. Aucun superlatif : la note dit ce que le moteur mesure, rien de plus. */
 export type Note = Niveau | 'meilleur' | 'bon' | 'correct' | 'force';
-
-export const NOTES: Record<Note, { nom: string; pluriel: string }> = {
-  meilleur: { nom: 'Meilleur coup', pluriel: 'Meilleurs' },
-  bon: { nom: 'Bon coup', pluriel: 'Bons' },
-  correct: { nom: 'Correct', pluriel: 'Corrects' },
-  revoir: NIVEAUX.revoir,
-  erreur: NIVEAUX.erreur,
-  grosse: NIVEAUX.grosse,
-  force: { nom: 'Seul coup possible', pluriel: 'Forcés' },
-};
 
 /** Au-dessous de cette perte, en points de pourcentage, un coup est « bon ». Au-dessus, il est « correct ». */
 export const SEUIL_BON = 2;
@@ -162,13 +149,4 @@ export function precisions(
     resultat[couleur] = (ponderee + harmonique) / 2;
   }
   return resultat;
-}
-
-/** Texte court : « +1,4 », « −0,3 », « Mat en 3 », « Mat ». */
-export function texteEvaluation(e: Evaluation): string {
-  if (e.type === 'mate') return 'Mat';
-  if (e.type === 'mat') return `Mat en ${Math.abs(e.valeur)}`;
-  const pions = Math.abs(e.valeur / 100).toFixed(1).replace('.', ',');
-  if (pions === '0,0') return '0,0';
-  return `${e.valeur > 0 ? '+' : '−'}${pions}`;
 }

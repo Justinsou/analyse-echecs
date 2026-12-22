@@ -9,18 +9,23 @@ import {
   lirePartiesDuMois,
   listerMois,
   nettoyerNom,
+  texteCadence,
   type Mois,
   type PartieChessCom,
   type PartiesDuMois,
 } from './lib/chesscom.ts';
-import { garderAnalyse, garderNom, garderDerniereVue, garderRecente, lireAnalyse, lireDerniereVue, lireNom, toutEffacer } from './lib/memoire.ts';
+import { garderAnalyse, garderDerniereVue, garderLangue, garderNom, garderRecente, lireAnalyse, lireDerniereVue, lireLangue, lireNom, toutEffacer } from './lib/memoire.ts';
+import { chercherMenaces, coupsSansRaison } from './lib/menaces.ts';
 import { ouvrirMoteur, type Moteur } from './lib/moteur.ts';
 import { ErreurPgn, estTerminee, finSurEchiquier, lirePgn, lireSuite, type PartieLue } from './lib/partie.ts';
 import { APERCU, CODE_SOURCE } from './reglages.ts';
 import { ecranAccueil } from './ui/accueil.ts';
-import { h, partiesDe } from './ui/dom.ts';
+import { choisirLangue, langueActuelle, langueDuNavigateur, T, type Langue } from './textes/index.ts';
+import { h } from './ui/dom.ts';
 import { cleMois, ecranListe, type ContenuListe, type Suivi } from './ui/liste.ts';
-import { ecranRevue, type OptionsRevue, type Revue } from './ui/revue.ts';
+import { ecranRevue, type OptionsRevue, type Place, type Revue } from './ui/revue.ts';
+import logoAnglais from './images/logo-en.svg';
+import logoFrancais from './images/logo.svg';
 
 const contenu = document.getElementById('contenu')!;
 
@@ -36,6 +41,8 @@ let actualiserEnDouce: (() => void) | null = null;
 const DELAI_AUTO = 60_000;
 let revue: Revue | null = null;
 let moteurs: Moteur[] = [];
+/** Redessine l'écran du moment, au même endroit, quand la langue change. */
+let redessiner: () => void = () => {};
 /** Annule ce que l'écran précédent avait lancé. */
 let arret = new AbortController();
 
@@ -90,8 +97,15 @@ function fermerMoteurs(): void {
   moteurs = [];
 }
 
-function allerAccueil(erreur = '', nom = '', coller = false): void {
+function allerAccueil(erreur: (() => string) | null = null, nom = '', coller = false, garderPlace = false): void {
   quitterEcran();
+  redessiner = () => {
+    const nomEcrit = (document.getElementById('nom') as HTMLInputElement | null)?.value ?? '';
+    const pgn = (document.getElementById('pgn') as HTMLTextAreaElement | null)?.value ?? '';
+    const ouvert = !!document.querySelector<HTMLDetailsElement>('.coller')?.open;
+    allerAccueil(erreur, nomEcrit, ouvert, true);
+    (document.getElementById('pgn') as HTMLTextAreaElement).value = pgn;
+  };
   afficher(
     ecranAccueil(
       {
@@ -111,40 +125,49 @@ function allerAccueil(erreur = '', nom = '', coller = false): void {
           ecrireAdresse({ partie: e.id });
           allerExemple(e.id);
         },
-        ouvrirPgn: (pgn) => {
-          let partie: PartieLue;
-          try {
-            partie = lirePgn(pgn);
-          } catch (e) {
-            if (e instanceof ErreurPgn) return e.message;
-            throw e;
-          }
-          if (!estTerminee(partie)) {
-            return "Cette partie n'a pas de résultat. Le site analyse seulement les parties terminées. Colle le PGN au complet, avec le résultat à la fin.";
-          }
-          // Si le nom gardé est dans la partie, on montre ses erreurs à lui et on lui dit « tu ».
-          const moi = lireNom();
-          const vue = moi && partie.noirs.toLowerCase() === moi ? 'black' : 'white';
-          const cestToi = !!moi && (vue === 'black' || partie.blancs.toLowerCase() === moi);
-          ecrireAdresse({});
-          allerRevue(partie, null, {
-            titre: `${partie.blancs} contre ${partie.noirs}`,
-            detail: 'Partie collée.',
-            vue,
-            cestToi,
-            retour: { texte: "Retour à l'accueil", action: () => retourAccueil() },
-          });
-          return null;
-        },
+        ouvrirPgn,
       },
-      erreur,
+      erreur?.() ?? '',
       nom,
       coller,
     ),
-    "Analyse de parties d'échecs",
+    T().titreSite,
+    garderPlace,
   );
-  if (erreur) document.getElementById('nom')?.focus({ preventScroll: true });
+  if (erreur && !garderPlace) document.getElementById('nom')?.focus({ preventScroll: true });
 }
+
+/** Rend un message d'erreur, ou null si la partie s'ouvre. */
+function ouvrirPgn(pgn: string): string | null {
+  let partie: PartieLue;
+  try {
+    partie = lirePgn(pgn);
+  } catch (e) {
+    if (!(e instanceof ErreurPgn)) throw e;
+    const t = T().pgn;
+    return e.raison === 'variante' ? t.variante(e.detail) : t[e.raison];
+  }
+  if (!estTerminee(partie)) return T().pgn.sansResultat;
+  // Si le nom gardé est dans la partie, on montre ses erreurs à lui et on lui dit « tu ».
+  const moi = lireNom();
+  const vue = moi && partie.noirs?.toLowerCase() === moi ? 'black' : 'white';
+  const cestToi = !!moi && (vue === 'black' || partie.blancs?.toLowerCase() === moi);
+  ecrireAdresse({});
+  allerRevue(partie, null, () => {
+    const noms = nomsDe(partie);
+    return {
+      noms,
+      titre: T().revue.entre(noms.white, noms.black),
+      detail: T().revue.collee,
+      vue,
+      cestToi,
+      retour: { texte: T().revue.versAccueil, action: () => retourAccueil() },
+    };
+  });
+  return null;
+}
+
+const nomsDe = (p: PartieLue) => ({ white: p.blancs ?? T().blancs, black: p.noirs ?? T().noirs });
 
 function retourAccueil(): void {
   ecrireAdresse({});
@@ -154,28 +177,39 @@ function retourAccueil(): void {
 function allerExemple(id: string): void {
   const exemple = EXEMPLES.find((e) => e.id === id);
   if (!exemple) return allerAccueil();
-  allerRevue(lirePgn(exemple.pgn), exemple.id, {
-    titre: exemple.titre,
-    detail: `Partie historique donnée en exemple. ${exemple.detail}.`,
-    vue: 'black',
-    cestToi: false,
-    retour: { texte: "Retour à l'accueil", action: () => retourAccueil() },
+  const partie = lirePgn(exemple.pgn);
+  allerRevue(partie, exemple.id, () => {
+    const l = langueActuelle();
+    const noms = nomsDe(partie);
+    return {
+      noms: l === 'en' && exemple.noirsEn ? { ...noms, black: exemple.noirsEn } : noms,
+      titre: exemple.titre[l],
+      detail: T().revue.exemple(exemple.detail[l]),
+      vue: 'black',
+      cestToi: false,
+      retour: { texte: T().revue.versAccueil, action: () => retourAccueil() },
+    };
   });
 }
 
-const message = (e: unknown) =>
-  e instanceof ErreurChessCom ? e.message : 'Quelque chose a mal tourné. Recharge la page et réessaie.';
+/** Rend une fonction : si la langue change pendant que l'erreur est à l'écran, l'erreur se traduit aussi. */
+const message = (e: unknown) => (): string => {
+  const t = T().problemes;
+  if (!(e instanceof ErreurChessCom)) return t.inconnu;
+  return e.code === 'serveur' ? t.serveur(e.statut) : t[e.code];
+};
 
 async function allerJoueur(nomBrut: string, cle?: string, idPartie?: string): Promise<void> {
   const signal = quitterEcran();
   const lu = nettoyerNom(nomBrut);
-  if (!lu) return allerAccueil('Ce nom chess.com ne semble pas valide.', nomBrut);
+  if (!lu) return allerAccueil(() => T().problemes.nomInvalide, nomBrut);
   const nom: string = lu;
   if (APERCU) {
-    return allerAccueil("Cet aperçu ne peut pas appeler chess.com. La recherche marchera sur le vrai site.", nom);
+    return allerAccueil(() => T().problemes.apercu, nom);
   }
 
-  const dessiner = (mois: Mois[], choisi: Mois | null, c: ContenuListe, garderPlace = false) =>
+  const dessiner = (mois: Mois[], choisi: Mois | null, c: ContenuListe, garderPlace = false): void => {
+    redessiner = () => dessiner(mois, choisi, c.etat === 'pret' ? { ...c, arrivee: false } : c, true);
     afficher(
       ecranListe(nom, mois, choisi, c, {
         changerMois: (m) => {
@@ -190,13 +224,14 @@ async function allerJoueur(nomBrut: string, cle?: string, idPartie?: string): Pr
         actualiser: () => void actualiser(),
         collerPartie: () => {
           ecrireAdresse({});
-          allerAccueil('', nom, true);
+          allerAccueil(null, nom, true);
           document.getElementById('pgn')?.focus();
         },
       }),
-      partiesDe(nom),
+      T().partiesDe(nom),
       garderPlace,
     );
+  };
 
   let occupe = false;
   /** Redemande la liste à chess.com, sans enlever celle qui est à l'écran. */
@@ -256,14 +291,14 @@ async function allerJoueur(nomBrut: string, cle?: string, idPartie?: string): Pr
       garderNom(nom);
     } catch (e) {
       if (signal.aborted) return;
-      if (e instanceof ErreurChessCom && e.code === 'introuvable') return allerAccueil(e.message, nom);
+      if (e instanceof ErreurChessCom && e.code === 'introuvable') return allerAccueil(message(e), nom);
       return dessiner([], null, { etat: 'erreur', message: message(e) });
     }
     if (signal.aborted) return;
   }
 
   const { mois } = joueur;
-  if (!mois.length) return allerAccueil(`${nom} n'a encore aucune partie terminée sur chess.com.`, nom);
+  if (!mois.length) return allerAccueil(() => T().problemes.aucunePartie(nom), nom);
   const choisi = mois.find((m) => cleMois(m) === cle) ?? mois[0];
   const cache = `${nom}/${cleMois(choisi)}`;
   const arrivee = !moisLus.has(cache);
@@ -291,64 +326,105 @@ async function allerJoueur(nomBrut: string, cle?: string, idPartie?: string): Pr
 
 function allerPartie(nom: string, mois: Mois | null, p: PartieChessCom): void {
   nouvelles.delete(p.id);
-  const retour = {
-    texte: 'Retour à la liste',
+  const retour = () => ({
+    texte: T().revue.versListe,
     action: () => {
       const cle = mois ? cleMois(mois) : undefined;
       ecrireAdresse({ joueur: nom, mois: cle });
       void allerJoueur(nom, cle);
     },
-  };
+  });
   let partie: PartieLue;
   try {
     partie = lirePgn(p.pgn);
   } catch (e) {
     quitterEcran();
+    redessiner = () => allerPartie(nom, mois, p);
     return afficher(
       h(
         'div',
         { class: 'vide' },
-        h('p', { role: 'alert' }, e instanceof ErreurPgn ? 'Cette partie ne contient aucun coup à analyser.' : message(e)),
-        h('button', { type: 'button', class: 'bouton', onclick: retour.action }, retour.texte),
+        h('p', { role: 'alert' }, e instanceof ErreurPgn ? T().problemes.sansCoup : message(e)()),
+        h('button', { type: 'button', class: 'bouton', onclick: retour().action }, retour().texte),
       ),
-      'Partie illisible',
+      T().problemes.illisible,
     );
   }
-  const resultat = { gagne: 'Tu as gagné', perdu: 'Tu as perdu', nulle: 'Partie nulle' }[p.resultat];
-  const camp = p.couleur === 'white' ? 'avec les Blancs' : 'avec les Noirs';
   if (mois) garderRecente({ nom, mois: cleMois(mois), id: p.id, adversaire: p.adversaire.nom, resultat: p.resultat, fin: p.fin });
-  allerRevue(partie, p.id, {
-    titre: `Contre ${p.adversaire.nom}`,
-    detail: `${[resultat, camp, p.raison].filter(Boolean).join(' ')}. ${p.cadence}.`,
+  allerRevue(partie, p.id, () => ({
+    noms: nomsDe(partie),
+    titre: T().contre(p.adversaire.nom),
+    detail: T().revue.detail(p.resultat, p.couleur, T().raisons[p.raison] ?? '', texteCadence(p.cadence)),
     lien: p.url,
     vue: p.couleur,
     cestToi: true,
-    retour,
-  });
+    retour: retour(),
+  }));
 }
 
-type Presentation = Omit<OptionsRevue, 'partie' | 'reessayer' | 'evaluer'>;
+type Presentation = Omit<OptionsRevue, 'partie' | 'reessayer' | 'evaluer' | 'place'>;
 
-function allerRevue(partie: PartieLue, id: string | null, presentation: Presentation): void {
+function allerRevue(partie: PartieLue, id: string | null, presenter: () => Presentation): void {
   const signal = quitterEcran();
-  const ecran = ecranRevue({
-    partie,
-    ...presentation,
-    reessayer: () => allerRevue(partie, id, presentation),
-    evaluer: async (coups, trait) => {
-      const fin = finSurEchiquier(lireSuite(partie.fenDepart, coups).at(-1)!.fen);
-      if (fin === 'mat') return { type: 'mate', gagnant: trait === 'white' ? 'black' : 'white' };
-      if (fin === 'nulle') return { type: 'cp', valeur: 0 };
-      if (!moteurs.length) moteurs = [ouvrirMoteur()];
-      return (await moteurs[0].evaluer(partie.fenDepart, coups, trait, PROFONDEUR)).evaluation;
-    },
-  });
-  revue = ecran;
-  afficher(ecran.element, presentation.titre);
+  let faite: Analyse | null = null;
+  let echec = false;
+
+  const monter = (place?: Place): Revue => {
+    const presentation = presenter();
+    revue = ecranRevue({
+      partie,
+      ...presentation,
+      place,
+      reessayer: () => allerRevue(partie, id, presenter),
+      evaluer: async (coups, trait) => {
+        const fin = finSurEchiquier(lireSuite(partie.fenDepart, coups).at(-1)!.fen);
+        if (fin === 'mat') return { type: 'mate', gagnant: trait === 'white' ? 'black' : 'white' };
+        if (fin === 'nulle') return { type: 'cp', valeur: 0 };
+        if (!moteurs.length) moteurs = [ouvrirMoteur()];
+        return (await moteurs[0].evaluer(partie.fenDepart, coups, trait, PROFONDEUR)).evaluation;
+      },
+    });
+    afficher(revue.element, presentation.titre, !!place);
+    return revue;
+  };
+  let ecran = monter();
+  redessiner = () => {
+    const place = ecran.place();
+    const y = scrollY;
+    ecran.detruire();
+    ecran = monter(place);
+    if (faite) ecran.terminer(faite);
+    else if (echec) ecran.echouer(T().problemes.moteur);
+    scrollTo(0, y);
+  };
+
+  const { vue } = presenter();
+  const garder = (a: Analyse) => {
+    if (id) garderAnalyse(id, { positions: a.positions, compte: compter(a, partie, vue), menaces: a.menaces });
+  };
+  /** Les menaces demandent quelques calculs de plus. Ils se font pendant que la personne lit déjà le bilan. */
+  const chercherLesMenaces = async (a: Analyse): Promise<void> => {
+    const coups = coupsSansRaison(partie, a);
+    if (coups.length) {
+      // D'abord les erreurs de la personne, dans l'ordre où elle va les lire.
+      coups.sort((x, y) => Number(partie.coups[x - 1].couleur !== vue) - Number(partie.coups[y - 1].couleur !== vue) || x - y);
+      signal.addEventListener('abort', fermerMoteurs, { once: true });
+      if (!moteurs.length) moteurs = Array.from({ length: Math.min(nombreDeMoteurs(), coups.length) }, ouvrirMoteur);
+      a = { ...a, menaces: await chercherMenaces(partie, a, coups, moteurs, signal) };
+      signal.removeEventListener('abort', fermerMoteurs);
+    } else a = { ...a, menaces: {} };
+    faite = a;
+    garder(a);
+    ecran.preciser(a);
+  };
+  // Sans menaces, l'explication générale reste : rien à dire à la personne.
+  const continuer = (a: Analyse) => void chercherLesMenaces(a).catch(() => signal.aborted || fermerMoteurs());
 
   const gardee = id ? lireAnalyse(id) : null;
   if (gardee && gardee.positions.length === partie.coups.length + 1) {
-    ecran.terminer(conclure(partie, gardee.positions));
+    faite = { ...conclure(partie, gardee.positions), menaces: gardee.menaces };
+    ecran.terminer(faite);
+    if (!gardee.menaces) continuer(faite);
     return;
   }
 
@@ -356,17 +432,20 @@ function allerRevue(partie: PartieLue, id: string | null, presentation: Presenta
   signal.addEventListener('abort', fermerMoteurs, { once: true });
   if (!moteurs.length) moteurs = Array.from({ length: nombreDeMoteurs() }, ouvrirMoteur);
 
-  analyser(partie, moteurs, { signal, avance: ecran.avancer }).then(
+  analyser(partie, moteurs, { signal, avance: (faites, total) => ecran.avancer(faites, total) }).then(
     (analyse: Analyse) => {
       if (signal.aborted) return;
       signal.removeEventListener('abort', fermerMoteurs);
-      if (id) garderAnalyse(id, { positions: analyse.positions, compte: compter(analyse, partie, presentation.vue) });
+      faite = analyse;
+      garder(analyse);
       ecran.terminer(analyse, true);
+      continuer(analyse);
     },
     () => {
       if (signal.aborted) return;
       fermerMoteurs();
-      ecran.echouer("L'analyse s'est arrêtée. Le moteur n'a pas pu continuer sur cet appareil.");
+      echec = true;
+      ecran.echouer(T().problemes.moteur);
     },
   );
 }
@@ -374,6 +453,46 @@ function allerRevue(partie: PartieLue, id: string | null, presentation: Presenta
 /** Garde de la place pour le reste : au plus la moitié des cœurs, et jamais plus de trois moteurs. */
 function nombreDeMoteurs(): number {
   return Math.max(1, Math.min(3, Math.floor((navigator.hardwareConcurrency || 2) / 2)));
+}
+
+// ---------- langue ----------
+/** Tout ce qui entoure l'écran : titre de la page, logo, choix de langue et pied de page. */
+function habiller(): void {
+  const t = T();
+  const l = langueActuelle();
+  const autre: Langue = l === 'fr' ? 'en' : 'fr';
+  document.documentElement.lang = t.code;
+  document.querySelector('meta[name="description"]')?.setAttribute('content', t.description);
+  document.querySelector('.saut')!.textContent = t.allerAuContenu;
+  const logo = document.querySelector<HTMLImageElement>('#marque img')!;
+  logo.src = l === 'fr' ? logoFrancais : logoAnglais;
+  logo.width = l === 'fr' ? 213 : 180;
+  logo.alt = t.logo;
+  // Le nom de l'autre langue, écrit dans cette langue. Aussi dans le pied, parce que l'en-tête se cache pendant une partie au téléphone.
+  for (const b of document.querySelectorAll<HTMLButtonElement>('.langue')) {
+    b.textContent = t.autreLangue;
+    b.lang = autre;
+    b.onclick = () => {
+      choisirLangue(autre);
+      garderLangue(autre);
+      habiller();
+      redessiner();
+    };
+  }
+  const lien = (texte: string, href: string) => h('a', { href }, texte);
+  const p = t.pied;
+  document.getElementById('credits')!.replaceChildren(
+    p.source,
+    lien('Stockfish.js', 'https://github.com/nmrugg/stockfish.js'),
+    p.plateau,
+    lien('Chessground', 'https://github.com/lichess-org/chessground'),
+    p.themes,
+    lien('Lichess', 'https://github.com/ornicar/lichess-puzzler'),
+    p.photo,
+    lien('Randy Fath', 'https://unsplash.com/photos/beige-wooden-chess-pieces-dELtyCFlNG0'),
+    p.licence,
+    ...(CODE_SOURCE ? [' ', lien(p.code, CODE_SOURCE), '.'] : []),
+  );
 }
 
 // ---------- départ ----------
@@ -385,9 +504,13 @@ function suivreAdresse(): void {
 }
 
 document.getElementById('marque')!.addEventListener('click', retourAccueil);
-if (CODE_SOURCE) document.getElementById('code-source')!.append(h('a', { href: CODE_SOURCE }, 'Code source'), '.');
 addEventListener('popstate', suivreAdresse);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') actualiserEnDouce?.();
 });
+// Un lien avec ?lang=en ou ?lang=fr ouvre le site dans cette langue. Sinon : le dernier choix, puis la langue du navigateur.
+const demandee = [new URLSearchParams(location.search).get('lang'), lireLangue()].find((l) => l === 'fr' || l === 'en') as Langue | undefined;
+if (demandee) garderLangue(demandee);
+choisirLangue(demandee ?? langueDuNavigateur(navigator.languages));
+habiller();
 suivreAdresse();

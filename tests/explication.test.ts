@@ -80,8 +80,8 @@ describe('explication d’une erreur', () => {
       apres: cp(-120, 'd7d5 h2h3 e7e5 f1g2'),
       tutoyer: true,
     });
-    expect(x.consequence).toBe("L'adversaire répond d5. Rien n'est perdu tout de suite, mais la position devient moins bonne.");
-    expect(x.gain).toBeNull();
+    expect(x.consequence).toBe("Tu pousses un pion de côté au lieu de jouer au centre. L'adversaire répond d5. Rien n'est perdu tout de suite, mais la position devient moins bonne.");
+    expect(x).toMatchObject({ gain: null, generale: true, fiche: 'centre' });
   });
   it("ne nomme pas les pièces quand la suite s'arrête en plein échange", () => {
     // L'Immortelle, 18. Fd6 : les Noirs prennent deux tours, mais la suite finit sur Dxa8, qui en reprend une.
@@ -186,7 +186,7 @@ describe('conseil', () => {
   it('commence par le compte qui l’explique, et se tait quand rien ne revient', () => {
     const partie = lirePgn('1. f3 e5 2. g4 Qh4# 0-1');
     const a = conclure(partie, [cp(20), cp(-60, 'e7e5'), cp(-60, 'e2e4'), mat(-1, 'd8h4'), { evaluation: { type: 'mate', gagnant: 'black' }, suite: [] }]);
-    expect(conseiller(partie, a, 'white')).toMatch(/^1 erreur sur \d permet un mat\. /);
+    expect(conseiller(partie, a, 'white')?.texte).toMatch(/^1 erreur sur \d permet un mat\. /);
     expect(conseiller(partie, a, 'black')).toBeNull();
     expect(a.coups.map((c) => c.note)).toEqual(['revoir', 'meilleur', 'grosse', 'meilleur']);
   });

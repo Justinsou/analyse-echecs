@@ -64,8 +64,16 @@ export class Moteur {
     return this.#pret;
   }
 
-  /** Évalue la position obtenue en jouant `coups` à partir de `fenDepart`. */
-  async evaluer(fenDepart: string, coups: string[], trait: Couleur, profondeur: number): Promise<Reponse> {
+  #file: Promise<unknown> = Promise.resolve();
+
+  /** Évalue la position obtenue en jouant `coups` à partir de `fenDepart`. Les demandes passent une à la fois. */
+  evaluer(fenDepart: string, coups: string[], trait: Couleur, profondeur: number): Promise<Reponse> {
+    const tache = this.#file.then(() => this.#evaluer(fenDepart, coups, trait, profondeur));
+    this.#file = tache.catch(() => {});
+    return tache;
+  }
+
+  async #evaluer(fenDepart: string, coups: string[], trait: Couleur, profondeur: number): Promise<Reponse> {
     await this.#pret;
     const position = `position fen ${fenDepart}${coups.length ? ` moves ${coups.join(' ')}` : ''}`;
     let derniere: Reponse | null = null;

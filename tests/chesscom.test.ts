@@ -35,8 +35,8 @@ describe('appels', () => {
     const r = await lirePartiesDuMois('joueur-test', { annee: '2026', mois: '12' }, { fetch: async () => reponse(DECEMBRE) });
     expect(r.variantes).toBe(1);
     expect(r.parties.map((p) => [p.id, p.couleur, p.resultat, p.raison, p.adversaire.nom])).toEqual([
-      ['test-2', 'white', 'gagne', 'par mat', 'Adversaire_B'],
-      ['test-1', 'black', 'perdu', 'par mat', 'Adversaire_A'],
+      ['test-2', 'white', 'gagne', 'checkmated', 'Adversaire_B'],
+      ['test-1', 'black', 'perdu', 'checkmated', 'Adversaire_A'],
     ]);
   });
   it("actualiser contourne la copie du navigateur et lit l'heure de la liste", async () => {
@@ -76,5 +76,5 @@ describe('appels', () => {
 it('reconnaît une nulle', () => {
   const b = structuredClone(DECEMBRE.games[0]);
   b.white.result = b.black.result = 'repetition';
-  expect(convertirPartie(b, 'joueur-test')).toMatchObject({ resultat: 'nulle', raison: 'par répétition' });
+  expect(convertirPartie(b, 'joueur-test')).toMatchObject({ resultat: 'nulle', raison: 'repetition' });
 });

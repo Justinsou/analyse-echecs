@@ -1,6 +1,7 @@
 import type { Analyse } from '../lib/analyse.ts';
-import { chances, NIVEAUX, type Couleur } from '../lib/evaluation.ts';
+import { chances, type Couleur } from '../lib/evaluation.ts';
 import type { PartieLue } from '../lib/partie.ts';
+import { T, type Sujet } from '../textes/index.ts';
 import { h, svg } from './dom.ts';
 
 export interface Graphique {
@@ -9,7 +10,7 @@ export interface Graphique {
 }
 
 /** Courbe des chances de gagner. `dessiner` la trace une fois, à la fin d'une analyse. La couleur du joueur suivi est en bas, comme sur le plateau. */
-export function creerGraphique(partie: PartieLue, analyse: Analyse, vue: Couleur, aller: (n: number) => void, dessiner = false): Graphique {
+export function creerGraphique(partie: PartieLue, analyse: Analyse, vue: Couleur, qui: Sujet, aller: (n: number) => void, dessiner = false): Graphique {
   const n = partie.coups.length;
   const x = (i: number) => (i / n) * 100;
   const y = (i: number) => 100 - chances(analyse.positions[i].evaluation, vue);
@@ -26,7 +27,7 @@ export function creerGraphique(partie: PartieLue, analyse: Analyse, vue: Couleur
   const point = h('div', { class: 'point' });
   const reperes = analyse.coups.flatMap((c, i) =>
     c.niveau && partie.coups[i].couleur === vue
-      ? [h('span', { class: `repere niveau-${c.niveau}`, style: `left:${x(i + 1)}%;top:${y(i + 1)}%;--part-x:${x(i + 1) / 100}`, title: NIVEAUX[c.niveau].nom })]
+      ? [h('span', { class: `repere niveau-${c.niveau}`, style: `left:${x(i + 1)}%;top:${y(i + 1)}%;--part-x:${x(i + 1) / 100}`, title: T().niveaux[c.niveau] })]
       : [],
   );
   const cadre = h('div', { class: `cadre-graphique ${dessiner ? 'dessin' : ''}` }, dessin, curseur, ...reperes, point);
@@ -48,7 +49,7 @@ export function creerGraphique(partie: PartieLue, analyse: Analyse, vue: Couleur
     element: h(
       'figure',
       { class: 'graphique' },
-      h('figcaption', {}, 'Tes chances de gagner pendant la partie'),
+      h('figcaption', {}, T().revue.courbe(qui)),
       cadre,
     ),
     placer(d) {

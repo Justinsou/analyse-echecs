@@ -11,6 +11,7 @@ import {
   noterSansErreur,
 } from './evaluation.ts';
 import { finSurEchiquier, nombreDeCoups, type PartieLue } from './partie.ts';
+import type { MenacesDuCoup } from './menaces.ts';
 import type { Moteur } from './moteur.ts';
 
 /** Profondeur de recherche de Stockfish pour chaque position. */
@@ -38,6 +39,8 @@ export interface Analyse {
   positions: Position[];
   coups: CoupAnalyse[];
   precision: Record<Couleur, number | null>;
+  /** Par demi-coup. Absent tant que la recherche n'est pas finie. */
+  menaces?: Record<number, MenacesDuCoup>;
 }
 
 const autre = (c: Couleur): Couleur => (c === 'white' ? 'black' : 'white');

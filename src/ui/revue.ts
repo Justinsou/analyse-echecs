@@ -4,15 +4,19 @@ import type { DrawShape } from 'chessground/draw';
 import type { Dests, Key } from 'chessground/types';
 import { Chess } from 'chess.js';
 import { compterNotes, type Analyse } from '../lib/analyse.ts';
-import { chances, classer, NOTES, type Couleur, type Evaluation, type Note } from '../lib/evaluation.ts';
-import { conseiller, direCoup, direEffet, echangeEnCours, expliquer, resumer, type Explication } from '../lib/explication.ts';
-import { lireCoupEcrit, lireSuite, sanFrancais, type EtapeSuite, type PartieLue } from '../lib/partie.ts';
+import { chances, classer, type Couleur, type Evaluation, type Note } from '../lib/evaluation.ts';
+import { conseiller, direCoup, direEffet, expliquerCoupDe, resumer, type Explication } from '../lib/explication.ts';
+import { adresseExercices, LIENS } from '../lib/fiches.ts';
+import { lireCoupEcrit, lireSuite, type EtapeSuite, type PartieLue } from '../lib/partie.ts';
 import { creerGraphique, type Graphique } from './graphique.ts';
-import { h, pluriel, texteChances } from './dom.ts';
+import { langueActuelle, T, type IdFiche, type Sujet } from '../textes/index.ts';
+import { h } from './dom.ts';
 import { marqueNiveau, marqueNote } from './marque.ts';
 
 export interface OptionsRevue {
   partie: PartieLue;
+  /** Nom des deux joueurs. */
+  noms: Record<Couleur, string>;
   titre: string;
   detail: string;
   lien?: string;
@@ -21,9 +25,16 @@ export interface OptionsRevue {
   /** Vrai si `vue` est la personne qui utilise le site : on lui dit « tu ». */
   cestToi: boolean;
   retour: { texte: string; action: () => void };
+  /** Où reprendre, quand on refait l'écran dans une autre langue. */
+  place?: Place;
   reessayer: () => void;
   /** Évalue la position obtenue après ces coups, pour juger un coup essayé à l'entraînement. */
   evaluer: (coups: string[], trait: Couleur) => Promise<Evaluation>;
+}
+
+export interface Place {
+  demiCoup: number;
+  vue: Couleur;
 }
 
 /** Où en est la personne quand elle cherche le bon coup elle-même. */
@@ -38,19 +49,25 @@ export interface Revue {
   avancer(faites: number, total: number): void;
   /** `nouvelle` : l'analyse vient de finir sous les yeux de la personne. */
   terminer(analyse: Analyse, nouvelle?: boolean): void;
+  /** Les menaces viennent d'être trouvées : l'explication affichée peut devenir plus précise. */
+  preciser(analyse: Analyse): void;
   echouer(message: string): void;
+  place(): Place;
   detruire(): void;
 }
 
 const autre = (c: Couleur): Couleur => (c === 'white' ? 'black' : 'white');
 const cases = (uci: string): [Key, Key] => [uci.slice(0, 2) as Key, uci.slice(2, 4) as Key];
-const NOMS: Record<Couleur, string> = { white: 'les Blancs', black: 'les Noirs' };
 
 export function ecranRevue(options: OptionsRevue): Revue {
   const { partie } = options;
+  // L'écran est refait au complet quand la langue change : on peut garder les textes.
+  const t = T().revue;
+  const san = T().notation;
+  const texteChances = T().pour100;
   const total = partie.coups.length;
-  let vue = options.vue;
-  let demiCoup = 0;
+  let vue = options.place?.vue ?? options.vue;
+  let demiCoup = options.place?.demiCoup ?? 0;
   let analyse: Analyse | null = null;
   let suite: { genre: 'bonne' | 'mauvaise'; etapes: EtapeSuite[]; index: number } | null = null;
   let essai: Essai | null = null;
@@ -73,16 +90,16 @@ export function ecranRevue(options: OptionsRevue): Revue {
 
   const bouton = (texte: string, action: () => void, classe = '') =>
     h('button', { type: 'button', class: `bouton ${classe}`, onclick: action }, texte);
-  const debut = bouton('Début', () => aller(0));
-  const avant = bouton('Reculer', () => pas(-1));
-  const apres = bouton('Avancer', () => pas(1));
-  const fin = bouton('Fin', () => aller(total));
-  const precedente = bouton('Erreur précédente', () => allerErreur(-1));
-  const suivante = bouton('Erreur suivante', () => continuer(), 'principal');
+  const debut = bouton(t.debut, () => aller(0));
+  const avant = bouton(t.reculer, () => pas(-1));
+  const apres = bouton(t.avancer, () => pas(1));
+  const fin = bouton(t.fin, () => aller(total));
+  const precedente = bouton(t.precedente, () => allerErreur(-1));
+  const suivante = bouton(t.suivante, () => continuer(), 'principal');
   // Au téléphone, ces trois boutons restent sous le pouce. Le plateau et l'explication restent à l'écran.
-  const avantBas = bouton('Reculer', () => (pas(-1), montrerCarte()));
-  const apresBas = bouton('Avancer', () => (pas(1), montrerCarte()));
-  const suivanteBas = bouton('Erreur suivante', () => continuer(), 'principal');
+  const avantBas = bouton(t.reculer, () => (pas(-1), montrerCarte()));
+  const apresBas = bouton(t.avancer, () => (pas(1), montrerCarte()));
+  const suivanteBas = bouton(t.suivante, () => continuer(), 'principal');
 
   // ---------- panneau ----------
   const etat = h('div', { class: 'etat-analyse' });
@@ -91,7 +108,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
       'button',
       { type: 'button', 'aria-pressed': String(c === vue), onclick: () => changerVue(c) },
       h('span', { class: `pastille ${c}` }),
-      options.cestToi ? (c === options.vue ? 'Mes erreurs' : 'Ses erreurs') : c === 'white' ? 'Blancs' : 'Noirs',
+      options.cestToi ? (c === options.vue ? t.mesErreurs : t.sesErreurs) : c === 'white' ? T().blancs : T().noirs,
     ),
   );
   const chiffres = h('div');
@@ -99,12 +116,12 @@ export function ecranRevue(options: OptionsRevue): Revue {
   const bilan = h(
     'div',
     { class: 'bilan', hidden: true },
-    h('div', { class: 'bascule', role: 'group', 'aria-label': 'Joueur suivi' }, ...choix),
+    h('div', { class: 'bascule', role: 'group', 'aria-label': t.joueurSuivi }, ...choix),
     chiffres,
-    h('p', { class: 'aide' }, 'La précision suit la formule publique de Lichess. Elle sera différente de celle de chess.com.'),
+    h('p', { class: 'aide' }, t.precision),
   );
   const placeGraphique = h('div');
-  const carte = h('section', { class: 'carte-coup', 'aria-label': 'Le coup affiché' });
+  const carte = h('section', { class: 'carte-coup', 'aria-label': t.coupAffiche });
   const listeCoups = h('ol', { class: 'coups' });
   const repere = h('p', { class: 'repere-erreur' });
   const boutonsCoups: HTMLButtonElement[] = [];
@@ -122,7 +139,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
         { class: 'aide' },
         options.detail,
         options.lien ? ' ' : null,
-        options.lien ? h('a', { href: options.lien, target: '_blank', rel: 'noopener' }, 'Voir sur chess.com') : null,
+        options.lien ? h('a', { href: options.lien, target: '_blank', rel: 'noopener' }, t.voirSurChessCom) : null,
       ),
     ),
     h(
@@ -135,7 +152,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
       annonce,
     ),
     h('div', { class: 'colonne-coup' }, h('div', { class: 'boutons-erreurs' }, precedente, suivante), etat, carte, placeGraphique),
-    h('div', { class: 'colonne-details' }, bilan, h('h2', {}, 'Tous les coups'), listeCoups),
+    h('div', { class: 'colonne-details' }, bilan, h('h2', {}, t.tousLesCoups), listeCoups),
     h('div', { class: 'commandes-bas' }, avantBas, apresBas, suivanteBas),
   );
 
@@ -316,10 +333,10 @@ export function ecranRevue(options: OptionsRevue): Revue {
     const reste = liste.some((n) => n > demiCoup);
     for (const b of [suivante, suivanteBas]) {
       b.disabled = !reste && (!analyse || demiCoup === 0);
-      b.textContent = reste || demiCoup === 0 || !analyse ? (demiCoup === 0 && reste ? 'Première erreur' : 'Erreur suivante') : 'Revoir le bilan';
+      b.textContent = reste || demiCoup === 0 || !analyse ? (demiCoup === 0 && reste ? t.premiere : t.suivante) : t.bilan;
     }
     const rang = liste.indexOf(demiCoup) + 1;
-    repere.replaceChildren(...(rang ? [h('span', { class: 'cache' }, 'Erreur '), `${rang} sur ${liste.length}`] : []));
+    repere.replaceChildren(...(rang ? [h('span', { class: 'cache' }, t.rangCache), t.rang(rang, liste.length)] : []));
 
     afficherBarre();
     afficherCarte();
@@ -351,38 +368,46 @@ export function ecranRevue(options: OptionsRevue): Revue {
     barre.classList.toggle('noirs-en-bas', vue === 'black');
     (barre.firstElementChild as HTMLElement).style.setProperty('--part', String(siennes / 100));
     const valeur = barre.lastElementChild as HTMLElement;
-    valeur.textContent = e.type === 'mate' ? 'Mat' : texteChances(siennes);
+    valeur.textContent = e.type === 'mate' ? t.mat : texteChances(siennes);
     valeur.classList.toggle('sur-reste', siennes < 12);
   }
 
   function nomDuCoup(n: number): string {
     const c = partie.coups[n - 1];
-    return `${c.numero}${c.couleur === 'white' ? '.' : '...'} ${sanFrancais(c.san)}`;
+    return `${c.numero}${c.couleur === 'white' ? '.' : '...'} ${san(c.san)}`;
   }
 
-  /** « Tes chances » pour la personne, « Les chances des Noirs » pour l'autre joueur. */
-  function chancesDe(couleur: Couleur): string {
-    if (options.cestToi && couleur === options.vue) return 'Tes chances de gagner';
-    return `Les chances de gagner ${couleur === 'white' ? 'des Blancs' : 'des Noirs'}`;
-  }
+  /** « Tu » pour la personne, « les Noirs » pour l'autre joueur. */
+  const sujet = (c: Couleur): Sujet => (options.cestToi && c === options.vue ? 'tu' : c);
 
   /** « Cd7 (le cavalier va en d7) » : la notation, puis les mots pour qui ne la lit pas. */
   function coupEnMots(e: EtapeSuite, classe: string): Node[] {
-    return [h('strong', { class: classe }, sanFrancais(e.san)), document.createTextNode(` (${direCoup(e.san, e.prise)})`)];
+    return [h('strong', { class: classe }, san(e.san)), document.createTextNode(` (${direCoup(e.san, e.prise)})`)];
   }
 
   function expliquerCoup(n: number): Explication {
-    const c = partie.coups[n - 1];
-    const a = analyse!;
-    return expliquer({
-      fenAvant: fenDe(n - 1),
-      uci: c.uci,
-      couleur: c.couleur,
-      avant: a.positions[n - 1],
-      apres: a.positions[n],
-      tutoyer: options.cestToi && c.couleur === options.vue,
-      echange: echangeEnCours(partie, n - 1, c.couleur === 'white' ? 'w' : 'b'),
+    return expliquerCoupDe(partie, analyse!, n, sujet(partie.coups[n - 1].couleur) === 'tu');
+  }
+
+  let ficheOuverte: IdFiche | null = null;
+  /** Une courte leçon qui va avec l'erreur, avec où s'exercer et où en lire plus. Fermée au départ. */
+  function fiche(id: IdFiche | null): Node[] {
+    if (!id) return [];
+    const [titre, texte] = T().fiches[id];
+    const { site, adresse } = LIENS[id].lecture[langueActuelle()];
+    const lien = (texteLien: string, href: string) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, texteLien);
+    const bloc = h(
+      'details',
+      { class: 'coller fiche', open: ficheOuverte === id },
+      h('summary', {}, t.fiche(titre)),
+      h('p', {}, texte),
+      h('p', { class: 'liens-fiche' }, lien(t.exercer, adresseExercices(id)), lien(t.lireSur(site), adresse)),
+    ) as HTMLDetailsElement;
+    bloc.addEventListener('toggle', () => {
+      if (bloc.open && ficheOuverte !== id) bloc.scrollIntoView({ block: 'nearest' });
+      ficheOuverte = bloc.open ? id : ficheOuverte === id ? null : ficheOuverte;
     });
+    return [bloc];
   }
 
   function afficherCarte(): void {
@@ -390,16 +415,16 @@ export function ecranRevue(options: OptionsRevue): Revue {
     else if (essai) carte.replaceChildren(...carteEssai());
     else if (demiCoup === 0) carte.replaceChildren(...carteBilan());
     else carte.replaceChildren(...carteCoup());
-    if (demiCoup || suite) annonce.textContent = [...carte.querySelectorAll('h2, .niveau, p')].map((e) => e.textContent).join(', ');
+    if (demiCoup || suite) annonce.textContent = [...carte.querySelectorAll('h2, .niveau, p:not(.fiche p)')].map((e) => e.textContent).join(', ');
   }
 
   function carteSuite(): Node[] {
     const { genre, etapes, index } = suite!;
     return [
-      h('h2', {}, genre === 'bonne' ? `Avec ${sanFrancais(etapes[0].san)}` : `Après ${sanFrancais(etapes[0].san)}`),
-      h('p', { class: 'suite' }, ...etapes.map((e, i) => h('span', { class: i === index - 1 ? 'ici' : '' }, `${sanFrancais(e.san)} `))),
-      h('p', { class: 'aide' }, 'La suite calculée par Stockfish. Avance pour la voir coup par coup.'),
-      bouton('Revenir à la partie', () => aller(demiCoup)),
+      h('h2', {}, genre === 'bonne' ? t.avec(san(etapes[0].san)) : t.apres(san(etapes[0].san))),
+      h('p', { class: 'suite' }, ...etapes.map((e, i) => h('span', { class: i === index - 1 ? 'ici' : '' }, `${san(e.san)} `))),
+      h('p', { class: 'aide' }, t.suite),
+      bouton(t.revenir, () => aller(demiCoup)),
     ];
   }
 
@@ -407,30 +432,30 @@ export function ecranRevue(options: OptionsRevue): Revue {
     const { statut, etape } = essai!;
     const coup = partie.coups[demiCoup - 1];
     const x = expliquerCoup(demiCoup);
-    const reponse = bouton('Voir la réponse', () => {
+    const reponse = bouton(t.voirReponse, () => {
       essai = { statut: 'reponse' };
       afficher();
     });
-    const arreter = bouton('Arrêter', () => aller(demiCoup));
+    const arreter = bouton(t.arreter, () => aller(demiCoup));
     const bonCoup = lireSuite(fenDe(demiCoup - 1), analyse!.positions[demiCoup - 1].suite.slice(0, 1))[0];
     const gain = x.gain ? h('p', {}, x.gain) : null;
-    const solution = bonCoup ? h('p', {}, 'Le coup de Stockfish est ', ...coupEnMots(bonCoup, 'bon'), '. ', direEffet(fenDe(demiCoup - 1), bonCoup.uci) ?? '') : null;
+    const solution = bonCoup ? h('p', {}, t.coupDeStockfish, ...coupEnMots(bonCoup, 'bon'), '. ', x.generale && x.gain ? '' : direEffet(fenDe(demiCoup - 1), bonCoup.uci) ?? '') : null;
     const enTete = (t: string) => h('div', { class: 'titre-coup' }, h('h2', {}, t), repere);
     const garder = (...n: (Node | null)[]) => n.filter((e): e is Node => !!e);
-    if (statut === 'trouve') return garder(enTete(`Oui, ${sanFrancais(etape!.san)}`), h('p', {}, `C'est le coup de Stockfish. ${direEffet(fenDe(demiCoup - 1), etape!.uci) ?? ''}`), gain, h('div', { class: 'actions' }, arreter));
-    if (statut === 'bon') return garder(enTete(`Oui, ${sanFrancais(etape!.san)} est bon aussi`), solution, gain, h('div', { class: 'actions' }, arreter));
-    if (statut === 'reponse') return garder(enTete('La réponse'), solution, gain, h('div', { class: 'actions' }, arreter));
+    if (statut === 'trouve') return garder(enTete(t.oui(san(etape!.san))), h('p', {}, t.cestLeCoup, x.generale && x.gain ? '' : direEffet(fenDe(demiCoup - 1), etape!.uci) ?? ''), gain, h('div', { class: 'actions' }, arreter));
+    if (statut === 'bon') return garder(enTete(t.ouiAussi(san(etape!.san))), solution, gain, h('div', { class: 'actions' }, arreter));
+    if (statut === 'reponse') return garder(enTete(t.reponse), solution, gain, h('div', { class: 'actions' }, arreter));
     const memeCoup = etape?.uci === coup.uci;
-    const qui = options.cestToi && coup.couleur === options.vue ? "C'est à toi de jouer" : `C'est aux ${coup.couleur === 'white' ? 'Blancs' : 'Noirs'} de jouer`;
-    const titre = statut === 'calcule' ? `Vérification de ${sanFrancais(etape!.san)}` : statut === 'rate' ? `Pas ${sanFrancais(etape!.san)}` : qui;
+    const qui = t.aJouer(sujet(coup.couleur));
+    const titre = statut === 'calcule' ? t.verificationDe(san(etape!.san)) : statut === 'rate' ? t.pas(san(etape!.san)) : qui;
     const texte =
       statut === 'calcule'
-        ? 'Stockfish regarde ton coup.'
+        ? t.regarde
         : statut === 'rate'
           ? memeCoup
-            ? "C'est le coup joué dans la partie. Cherche autre chose."
-            : 'Ce coup coûte aussi des chances de gagner. Essaie encore.'
-          : `Dans la partie, le coup était ${sanFrancais(coup.san)}. Trouve mieux sur le plateau.`;
+            ? t.memeCoup
+            : t.rate
+          : t.trouveMieux(san(coup.san));
     return [enTete(titre), h('p', {}, texte), h('div', { class: 'actions' }, reponse, arreter), ...(statut === 'calcule' ? [] : [saisieDuCoup()])];
   }
 
@@ -447,18 +472,18 @@ export function ecranRevue(options: OptionsRevue): Revue {
           e.preventDefault();
           const uci = lireCoupEcrit(fenDe(demiCoup - 1), champ.value);
           if (!uci) {
-            message.textContent = champ.value.trim() ? 'Ce coup ne se joue pas dans cette position.' : 'Écris un coup pour continuer.';
+            message.textContent = champ.value.trim() ? t.coupInvalide : t.coupVide;
             champ.focus();
             return;
           }
           void essayer(uci.slice(0, 2), uci.slice(2, 4)).then(() => (carte.querySelector<HTMLElement>('#coup-ecrit') ?? carte.querySelector<HTMLElement>('.actions button'))?.focus());
         },
       },
-      h('label', { htmlFor: 'coup-ecrit' }, 'Ton coup, par exemple Cf3 ou g1f3'),
-      h('div', { class: 'rangee-champ' }, champ, h('button', { type: 'submit', class: 'bouton' }, 'Vérifier')),
+      h('label', { htmlFor: 'coup-ecrit' }, t.tonCoup),
+      h('div', { class: 'rangee-champ' }, champ, h('button', { type: 'submit', class: 'bouton' }, t.verifier)),
       message,
     );
-    const bloc = h('details', { class: 'coller ecrire-coup' }, h('summary', {}, 'Écrire le coup au clavier'), formulaire) as HTMLDetailsElement;
+    const bloc = h('details', { class: 'coller ecrire-coup' }, h('summary', {}, t.ecrire), formulaire) as HTMLDetailsElement;
     bloc.open = saisieOuverte;
     bloc.addEventListener('toggle', () => {
       // Sur téléphone, le champ s'ouvre sous la barre du bas : on l'amène à l'écran.
@@ -478,26 +503,27 @@ export function ecranRevue(options: OptionsRevue): Revue {
       const prefere = lireSuite(avant, analyse.positions[demiCoup - 1].suite.slice(0, 1))[0];
       const tete = h('div', { class: 'titre-coup' }, titre, marqueNote(a.note, true));
       const effet = direEffet(avant, coup.uci);
-      if (a.note === 'force') return [tete, h('p', {}, "Aucun autre coup n'était permis.")];
-      if (a.note === 'meilleur' || !prefere) return [tete, h('p', {}, a.estLeMeilleur ? 'Le coup choisi par Stockfish. ' : '', effet ?? '')];
+      if (a.note === 'force') return [tete, h('p', {}, t.force)];
+      if (a.note === 'meilleur' || !prefere) return [tete, h('p', {}, a.estLeMeilleur ? t.choisi : '', effet ?? '')];
       return [
         tete,
-        h('p', {}, 'Stockfish préfère ', ...coupEnMots(prefere, 'bon'), '. ', direEffet(avant, prefere.uci) ?? ''),
+        h('p', {}, t.prefere, ...coupEnMots(prefere, 'bon'), '. ', direEffet(avant, prefere.uci) ?? ''),
         ...suiteDuCorrect(demiCoup),
-        h('div', { class: 'actions' }, bouton('Voir le coup préféré', () => voirSuite('bonne'))),
+        h('div', { class: 'actions' }, bouton(t.voirPrefere, () => voirSuite('bonne'))),
       ];
     }
     const x = expliquerCoup(demiCoup);
     const bonCoup = lireSuite(fenDe(demiCoup - 1), analyse.positions[demiCoup - 1].suite.slice(0, 1))[0];
     const actions = h('div', { class: 'actions' });
-    if (analyse.positions[demiCoup].suite.length) actions.append(bouton('Voir pourquoi', () => voirSuite('mauvaise')));
-    if (bonCoup) actions.append(bouton('Voir le bon coup', () => voirSuite('bonne')));
+    if (analyse.positions[demiCoup].suite.length) actions.append(bouton(t.voirPourquoi, () => voirSuite('mauvaise')));
+    if (bonCoup) actions.append(bouton(t.voirBon, () => voirSuite('bonne')));
     return [
       h('div', { class: 'titre-coup' }, titre, marqueNiveau(a.niveau, true), repere),
-      ...(bonCoup ? [h('p', {}, 'Il fallait jouer ', ...coupEnMots(bonCoup, 'bon'), '. ', x.gain ?? direEffet(fenDe(demiCoup - 1), bonCoup.uci) ?? '')] : []),
+      ...(bonCoup ? [h('p', {}, t.ilFallait, ...coupEnMots(bonCoup, 'bon'), '. ', x.gain ?? direEffet(fenDe(demiCoup - 1), bonCoup.uci) ?? '')] : []),
       h('p', {}, x.consequence),
-      ...(a.mat ? [] : [h('p', { class: 'aide' }, `${chancesDe(coup.couleur)} passent de ${texteChances(a.avant)} à ${texteChances(a.apres)}.`)]),
+      ...(a.mat ? [] : [h('p', { class: 'aide' }, t.passent(sujet(coup.couleur), texteChances(a.avant), texteChances(a.apres)))]),
       actions,
+      ...fiche(x.fiche),
     ];
   }
 
@@ -505,49 +531,47 @@ export function ecranRevue(options: OptionsRevue): Revue {
   function suiteDuCorrect(n: number): Node[] {
     const a = analyse!.coups[n - 1];
     const { couleur } = partie.coups[n - 1];
-    const aide = (t: string) => h('p', { class: 'aide' }, t);
-    if (a.note === 'bon') return [aide("L'écart entre les deux est minime.")];
+    const aide = (texte: string) => h('p', { class: 'aide' }, texte);
+    if (a.note === 'bon') return [aide(t.minime)];
     const contre = (p: { evaluation: Evaluation }) => p.evaluation.type === 'mat' && p.evaluation.valeur > 0 === (couleur === 'black');
-    if (contre(analyse!.positions[n - 1])) return [aide("L'adversaire avait déjà un mat forcé. Ce coup ne change pas le résultat.")];
+    if (contre(analyse!.positions[n - 1])) return [aide(t.matDejaForce)];
     const x = expliquerCoup(n);
-    if (contre(analyse!.positions[n])) return [h('p', {}, x.consequence), aide('La partie était déjà perdue selon Stockfish.')];
+    if (contre(analyse!.positions[n])) return [h('p', {}, x.consequence), aide(t.dejaPerdue)];
     const [avant, apres] = [texteChances(a.avant), texteChances(a.apres)];
     return [
       ...(x.perte ? [h('p', {}, x.consequence)] : []),
-      aide(avant === apres ? `La partie était déjà jouée. ${chancesDe(couleur)} restent à ${avant}.` : `${chancesDe(couleur)} passent de ${avant} à ${apres}.`),
+      aide(avant === apres ? t.dejaJouee(sujet(couleur), avant) : t.passent(sujet(couleur), avant, apres)),
     ];
   }
 
   function carteBilan(): Node[] {
     if (!analyse) {
-      return [h('h2', {}, 'Position de départ'), h('p', { class: 'aide' }, 'Tu peux déjà rejouer la partie pendant que ça calcule.')];
+      return [h('h2', {}, t.depart), h('p', { class: 'aide' }, t.patience)];
     }
     const r = resumer(partie, analyse, vue);
-    const titre = h('h2', {}, 'À retenir de cette partie');
+    const titre = h('h2', {}, t.aRetenir);
     const siens = partie.coups.filter((c) => c.couleur === vue).length;
-    if (!r.total) return [titre, h('p', {}, `Aucune erreur à revoir sur ${pluriel(siens, 'coup')}.`)];
-    const phrases = [`${pluriel(r.total, 'erreur')} à revoir sur ${pluriel(siens, 'coup')}.`];
+    if (!r.total) return [titre, h('p', {}, t.sansErreur(siens))];
+    const phrases = [t.total(r.total, siens)];
     if (r.moment) phrases.push(r.moment);
-    if (r.occasions) {
-      phrases.push(r.occasions === 1 ? "Une fois, l'erreur suit une erreur de l'autre joueur : une occasion ratée." : `${r.occasions} fois, l'erreur suit une erreur de l'autre joueur : des occasions ratées.`);
-    }
+    if (r.occasions) phrases.push(t.occasions(r.occasions));
     const pires = r.pires.slice(0, 3);
     const conseil = conseiller(partie, analyse, vue);
     return [
       titre,
       h('p', {}, phrases.join(' ')),
-      ...(conseil ? [h('p', { class: 'conseil' }, h('strong', {}, 'Conseil. '), conseil)] : []),
-      h('p', { class: 'aide' }, pires.length > 1 ? 'Les coups qui ont coûté le plus cher' : 'Le coup à revoir'),
+      ...(conseil ? [h('p', { class: 'conseil' }, h('strong', {}, t.conseil), conseil.texte), ...fiche(conseil.fiche)] : []),
+      h('p', { class: 'aide' }, t.pires(pires.length)),
       h(
         'ul',
         { class: 'pires' },
         ...pires.map((n) => {
           const c = analyse!.coups[n - 1];
-          const cout = c.mat === 'permis' ? 'mat permis' : c.mat === 'manque' ? 'mat manqué' : `${texteChances(c.avant)} à ${texteChances(c.apres)}`;
+          const cout = c.mat === 'permis' ? t.matPermis : c.mat === 'manque' ? t.matManque : t.deA(texteChances(c.avant), texteChances(c.apres));
           return h('li', {}, h('button', { type: 'button', class: 'ligne-pire', onclick: () => (aller(n), montrerCarte()) }, h('strong', {}, nomDuCoup(n)), marqueNiveau(c.niveau!), h('span', {}, cout)));
         }),
       ),
-      h('div', { class: 'actions' }, bouton("M'entraîner sur ces erreurs", () => chercher(erreurs()[0]))),
+      h('div', { class: 'actions' }, bouton(t.entrainer, () => chercher(erreurs()[0]))),
     ];
   }
 
@@ -566,7 +590,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
       const b = h(
         'button',
         { type: 'button', class: `coup ${niveau ? `niveau-${niveau}` : ''}`, onclick: () => (aller(i + 1), montrerCarte()) },
-        sanFrancais(c.san),
+        san(c.san),
         note ? marqueNote(note) : null,
       );
       boutonsCoups.push(b);
@@ -593,9 +617,9 @@ export function ecranRevue(options: OptionsRevue): Revue {
   }
 
   function dessinerJoueurs(): void {
-    const texte = (c: Couleur) => (c === 'white' ? partie.blancs : partie.noirs);
+    const texte = (c: Couleur) => options.noms[c];
     for (const [el, c] of [[joueurHaut, autre(vue)], [joueurBas, vue]] as const) {
-      el.replaceChildren(h('span', { class: `pastille ${c}` }), texte(c), h('span', { class: 'cache' }, `, ${NOMS[c]}`));
+      el.replaceChildren(h('span', { class: `pastille ${c}` }), texte(c), h('span', { class: 'cache' }, `, ${T().camp(c)}`));
     }
   }
 
@@ -605,26 +629,25 @@ export function ecranRevue(options: OptionsRevue): Revue {
     bilan.hidden = false;
     const camps = [options.vue, autre(options.vue)];
     const comptes = camps.map((c) => compterNotes(a, partie, c));
-    const noms = options.cestToi ? ['Toi', "L'autre"] : camps.map((c) => (c === 'white' ? 'Blancs' : 'Noirs'));
+    const noms = options.cestToi ? [t.toi, t.lui] : camps.map((c) => (c === 'white' ? T().blancs : T().noirs));
     const lignes = (['meilleur', 'bon', 'correct', 'revoir', 'erreur', 'grosse', 'force'] as Note[]).filter((n) => n !== 'force' || comptes.some((c) => c.force));
     chiffres.replaceChildren(
       h(
         'table',
         { class: 'notes' },
-        h('caption', { class: 'cache' }, 'Nombre de coups de chaque note, pour chaque joueur'),
+        h('caption', { class: 'cache' }, t.tableau),
         h('thead', {}, h('tr', {}, h('td', {}), ...noms.map((n) => h('th', { scope: 'col' }, n)))),
         h(
           'tbody',
           {},
           ...lignes.map((n) =>
-            h('tr', {}, h('th', { scope: 'row' }, h('span', { class: 'nom-note' }, marqueNote(n), NOTES[n].pluriel)), ...comptes.map((c) => h('td', { class: c[n] ? '' : 'zero' }, String(c[n])))),
+            h('tr', {}, h('th', { scope: 'row' }, h('span', { class: 'nom-note' }, marqueNote(n), T().notes[n][1])), ...comptes.map((c) => h('td', { class: c[n] ? '' : 'zero' }, String(c[n])))),
           ),
-          h('tr', {}, h('th', { scope: 'row' }, 'Précision'), ...camps.map((c) => h('td', {}, a.precision[c] === null ? 'Aucune' : texteChances(a.precision[c])))),
+          h('tr', {}, h('th', { scope: 'row' }, t.lignePrecision), ...camps.map((c) => h('td', {}, a.precision[c] === null ? 'Aucune' : texteChances(a.precision[c])))),
         ),
       ),
     );
-    graphique = creerGraphique(partie, a, vue, aller, nouvelle);
-    graphique.element.querySelector('figcaption')!.textContent = `${chancesDe(vue)} pendant la partie`;
+    graphique = creerGraphique(partie, a, vue, sujet(vue), aller, nouvelle);
     placeGraphique.replaceChildren(graphique.element);
   }
 
@@ -666,8 +689,8 @@ export function ecranRevue(options: OptionsRevue): Revue {
 
   let depart = 0;
   let premieres = 0;
-  const progres = h('progress', { max: total + 1, value: 0, 'aria-label': "Avancement de l'analyse" });
-  const texteProgres = h('span', {}, "Préparation de l'analyse");
+  const progres = h('progress', { max: total + 1, value: 0, 'aria-label': t.avancement });
+  const texteProgres = h('span', {}, t.preparation);
   etat.replaceChildren(texteProgres, progres);
   /** Mesuré sur cet appareil pendant l'analyse. On attend quelques positions avant de donner un chiffre. */
   function tempsRestant(faites: number, sur: number): string {
@@ -677,8 +700,8 @@ export function ecranRevue(options: OptionsRevue): Revue {
     }
     if (faites - premieres < 6) return '';
     const secondes = (((performance.now() - depart) / (faites - premieres)) * (sur - faites)) / 1000;
-    if (secondes < 5) return ', presque fini';
-    return secondes < 60 ? `, encore environ ${Math.ceil(secondes / 5) * 5} secondes` : `, encore environ ${pluriel(Math.round(secondes / 60), 'minute')}`;
+    if (secondes < 5) return t.presqueFini;
+    return secondes < 60 ? t.encoreSecondes(Math.ceil(secondes / 5) * 5) : t.encoreMinutes(Math.round(secondes / 60));
   }
 
   dessinerCoups();
@@ -690,7 +713,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
     avancer(faites, sur) {
       progres.max = sur;
       progres.value = faites;
-      texteProgres.textContent = `Analyse en cours, ${Math.floor((faites / sur) * 100)} %${tempsRestant(faites, sur)}`;
+      texteProgres.textContent = t.enCours(Math.floor((faites / sur) * 100), tempsRestant(faites, sur));
     },
     terminer(a, nouvelle = false) {
       analyse = a;
@@ -699,8 +722,16 @@ export function ecranRevue(options: OptionsRevue): Revue {
       dessinerBilan(nouvelle);
       afficher();
     },
+    preciser(a) {
+      const avant = analyse?.menaces;
+      analyse = a;
+      // On ne touche à la carte que si le coup affiché y gagne quelque chose.
+      const m = a.menaces?.[demiCoup];
+      if (!avant && !suite && !essai && (m?.contre || m?.pour)) afficherCarte();
+    },
+    place: () => ({ demiCoup, vue }),
     echouer(message) {
-      etat.replaceChildren(h('p', { role: 'alert' }, message), bouton('Relancer l’analyse', options.reessayer));
+      etat.replaceChildren(h('p', { role: 'alert' }, message), bouton(t.relancer, options.reessayer));
     },
     detruire() {
       document.removeEventListener('keydown', surTouche);
