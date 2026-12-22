@@ -8,7 +8,7 @@ import {
   type Evaluation,
   type Niveau,
   type Note,
-  SEUIL_BON,
+  noterSansErreur,
 } from './evaluation.ts';
 import { finSurEchiquier, nombreDeCoups, type PartieLue } from './partie.ts';
 import type { Moteur } from './moteur.ts';
@@ -52,11 +52,10 @@ export function conclure(partie: PartieLue, positions: Position[]): Analyse {
       const estLeMeilleur = avant.suite[0] === coup.uci;
       // À profondeur limitée, le coup choisi par le moteur peut sembler baisser un peu : ce n'est pas une erreur.
       const niveau = estLeMeilleur ? null : classer(avant.evaluation, apres.evaluation, coup.couleur);
-      const perte = chances(avant.evaluation, coup.couleur) - chances(apres.evaluation, coup.couleur);
       const seul = nombreDeCoups(i === 0 ? partie.fenDepart : partie.coups[i - 1].fen) === 1;
       const note: Note = seul
         ? 'force'
-        : (niveau ?? (estLeMeilleur || apres.evaluation.type === 'mate' ? 'meilleur' : perte < SEUIL_BON ? 'bon' : 'correct'));
+        : (niveau ?? (estLeMeilleur || apres.evaluation.type === 'mate' ? 'meilleur' : noterSansErreur(avant.evaluation, apres.evaluation, coup.couleur)));
       return {
         estLeMeilleur,
         niveau,

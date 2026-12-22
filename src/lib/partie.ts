@@ -28,17 +28,36 @@ export class ErreurPgn extends Error {}
 
 const LETTRES: Record<string, string> = { K: 'R', Q: 'D', R: 'T', B: 'F', N: 'C' };
 
+const PIECES_ANGLAISES: Record<string, string> = { R: 'K', D: 'Q', T: 'R', F: 'B', C: 'N' };
+
 /** Notation française : « Nf3 » devient « Cf3 », « e8=Q » devient « e8=D ». */
 export function sanFrancais(san: string): string {
   return san.replace(/^[KQRBN]|(?<==)[QRBN]/g, (l) => LETTRES[l]);
 }
 
+/** Une partie notée en français : « Cf3 » devient « Nf3 ». Les en-têtes et les commentaires ne changent pas. */
+function enAnglais(pgn: string): string {
+  return pgn.replace(/\[[^\]]*\]|\{[^}]*\}|\b[RDTFC](?=[a-h1-8x])|(?<==)[DTFC]/g, (m) => PIECES_ANGLAISES[m] ?? m);
+}
+
 export function lirePgn(pgn: string): PartieLue {
   const jeu = new Chess();
+  const texte = pgn.trim();
+  if (/^https?:\/\/\S+$/i.test(texte)) throw new ErreurPgn("C'est un lien, pas une partie. Copie plutôt le texte de la partie, le PGN, ou entre ton nom chess.com plus haut.");
+  // Sans ça, une variante jouable avec les règles classiques serait analysée de travers.
+  const variante = texte.match(/^\s*\[Variant\s+"([^"]+)"\]/im)?.[1];
+  if (variante && !/^(standard|chess|from position)$/i.test(variante)) {
+    throw new ErreurPgn(`Cette partie est une variante (${variante.slice(0, 30)}). Le site analyse seulement les échecs classiques.`);
+  }
+  if ((texte.match(/^\s*\[Result\s/gim)?.length ?? 0) > 1) throw new ErreurPgn('Il y a plus d\'une partie dans ce texte. Colle une seule partie à la fois.');
   try {
-    jeu.loadPgn(pgn.trim());
+    jeu.loadPgn(texte);
   } catch {
-    throw new ErreurPgn("Ce texte n'est pas une partie lisible. Copie le PGN au complet et réessaie.");
+    try {
+      jeu.loadPgn(enAnglais(texte));
+    } catch {
+      throw new ErreurPgn("Ce texte n'est pas une partie lisible. Copie le PGN au complet et réessaie.");
+    }
   }
   const historique = jeu.history({ verbose: true });
   if (!historique.length) throw new ErreurPgn('Cette partie ne contient aucun coup.');
@@ -94,6 +113,23 @@ export function lireSuite(fen: string, uci: string[]): EtapeSuite[] {
     }
   }
   return etapes;
+}
+
+/** Lit un coup écrit à la main, « Cf3 », « cf3 », « g1f3 » ou « 0-0 ». Rend l'UCI, ou null si le coup n'est pas permis. */
+export function lireCoupEcrit(fen: string, texte: string): string | null {
+  const jeu = new Chess(fen);
+  const brut = texte.trim().replace(/\s/g, '').replace(/[+#!?]/g, '');
+  if (!brut) return null;
+  const roque = brut.replace(/0|o/gi, 'O');
+  const depart = brut.toLowerCase().match(/^([a-h][1-8])[-x]?([a-h][1-8])$/);
+  const nu = (san: string) => san.replace(/[+#x]/g, '');
+  const permis = jeu.moves({ verbose: true });
+  const trouve =
+    (depart && permis.find((c) => c.from === depart[1] && c.to === depart[2])) ||
+    permis.find((c) => nu(c.san) === roque) ||
+    permis.find((c) => nu(c.san) === brut.replace('x', '').replace(/^[RDTFC](?=.)|(?<==)[DTFC]$/g, (l) => PIECES_ANGLAISES[l])) ||
+    permis.find((c) => nu(sanFrancais(c.san)).toLowerCase() === brut.replace('x', '').toLowerCase());
+  return trouve ? trouve.from + trouve.to + (trouve.promotion ?? '') : null;
 }
 
 export const nombreDeCoups = (fen: string): number => new Chess(fen).moves().length;

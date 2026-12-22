@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { EXEMPLES } from '../src/exemples.ts';
 import type { Position } from '../src/lib/analyse.ts';
 import { conclure } from '../src/lib/analyse.ts';
-import { conseiller, direCoup, direEffet, expliquer, materiel, resumer } from '../src/lib/explication.ts';
+import { conseiller, direCoup, direEffet, echangeEnCours, expliquer, materiel, resumer } from '../src/lib/explication.ts';
 import { lirePgn } from '../src/lib/partie.ts';
 
 const DEPART = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -80,7 +80,7 @@ describe('explication d’une erreur', () => {
       apres: cp(-120, 'd7d5 h2h3 e7e5 f1g2'),
       tutoyer: true,
     });
-    expect(x.consequence).toBe("L'adversaire répond d5. Aucun matériel perdu au bout du compte, mais la position devient moins bonne.");
+    expect(x.consequence).toBe("L'adversaire répond d5. Rien n'est perdu tout de suite, mais la position devient moins bonne.");
     expect(x.gain).toBeNull();
   });
   it("ne nomme pas les pièces quand la suite s'arrête en plein échange", () => {
@@ -108,6 +108,50 @@ describe('explication d’une erreur', () => {
     });
     expect(x.consequence).toBe("L'adversaire répond Cf6. Les Blancs ratent un gain.");
     expect(x.gain).toBe('Dans la suite de exd5, les Blancs gagnent un pion.');
+  });
+});
+
+describe('cas trouvés en relisant de vraies parties', () => {
+  // 4. Fxc6 : les Blancs viennent de prendre un cavalier.
+  const fenAvant = fenApres('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Bxc6');
+  it('dit « reprends » et non « gagnes » quand l’adversaire vient de prendre', () => {
+    const partie = lirePgn('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Bxc6 h6 *');
+    const echange = echangeEnCours(partie, 7, 'b');
+    expect(echange).toBe(-3);
+    const x = expliquer({ fenAvant, uci: 'h7h6', couleur: 'black', avant: cp(20, 'd7c6 d2d3 f8d6 b1c3'), apres: cp(300, 'c6d5 g8f6 d2d3 f8d6'), tutoyer: true, echange });
+    expect(x.gain).toBe('Dans la suite de dxc6, tu reprends un fou.');
+  });
+  it('remonte tout l’échange : prendre, se faire prendre, reprendre', () => {
+    const partie = lirePgn('1. e4 d5 2. exd5 Qxd5 *');
+    expect(echangeEnCours(partie, 4, 'w')).toBe(0);
+    expect(echangeEnCours(partie, 3, 'b')).toBe(-1);
+    expect(echangeEnCours(partie, 2, 'w')).toBe(0);
+  });
+  it('ne promet pas de gain dans une partie sans espoir', () => {
+    const x = expliquer({
+      fenAvant: '8/5p2/8/7k/6r1/5K2/8/7q w - - 0 48',
+      uci: 'f3f2',
+      couleur: 'white',
+      avant: cp(-1182, 'f3e3 g4g3 e3d4 h1d5 d4d5 h5g4 d5c4 f7f5'),
+      apres: cp(-1400, 'h1h3 f2e2 g4g2 e2f1'),
+      tutoyer: true,
+    });
+    expect(x.gain).toBeNull();
+  });
+  it('dit ce que fait la réponse de l’adversaire', () => {
+    const x = expliquer({
+      fenAvant: fenApres('1. e4 c5 2. Nf3 Nc6 3. Nc3 Nf6 4. d4 g6 5. d5'),
+      uci: 'c6b4',
+      couleur: 'black',
+      avant: cp(300, 'c6d4 f3d4'),
+      apres: cp(500, 'a2a3 b4a6 c1f4 d7d6'),
+      tutoyer: true,
+    });
+    expect(x.consequence).toBe("L'adversaire répond a3 et attaque le cavalier en b4. Rien n'est perdu tout de suite, mais la position devient moins bonne.");
+  });
+  it('ne dit pas qu’une pièce clouée attaque', () => {
+    // La tour blanche en e4 est clouée par le fou en b7 : elle ne peut pas quitter la diagonale du roi en h1.
+    expect(direEffet('6k1/1b6/8/8/r7/8/4R3/7K w - - 0 1', 'e2e4') ?? '').not.toMatch(/attaque/);
   });
 });
 

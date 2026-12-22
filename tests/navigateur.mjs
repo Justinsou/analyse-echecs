@@ -101,6 +101,29 @@ const essais = {
     await page.getByRole('button', { name: 'Ses erreurs' }).click();
     assert.equal(await page.locator('.cg-wrap').evaluate((e) => e.classList.contains('orientation-white')), true);
 
+    // L'entraînement se fait au complet au clavier.
+    await page.getByRole('button', { name: 'Mes erreurs' }).click();
+    await page.getByRole('button', { name: 'Début', exact: true }).click();
+    await page.getByRole('button', { name: "M'entraîner" }).focus();
+    await page.keyboard.press('Enter');
+    await page.getByText('Écrire le coup au clavier').focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    await page.keyboard.type('Rh8');
+    await page.keyboard.press('Enter');
+    await page.getByText('Ce coup ne se joue pas dans cette position.', { exact: true }).waitFor();
+    const joue = (await page.locator('.carte-coup').innerText()).match(/le coup était (\S+)\. Trouve/)[1];
+    await page.getByLabel('Ton coup').fill(joue);
+    await page.keyboard.press('Enter');
+    await page.getByText("C'est le coup joué dans la partie. Cherche autre chose.", { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'coup-ecrit', 'le focus reste dans le champ');
+    await page.screenshot({ path: `${captures}/entrainement-clavier.png` });
+    await page.getByRole('button', { name: 'Voir la réponse' }).focus();
+    await page.keyboard.press('Enter');
+    await page.locator('.carte-coup', { hasText: 'Le coup de Stockfish est' }).waitFor();
+    await page.getByRole('button', { name: 'Arrêter' }).focus();
+    await page.keyboard.press('Enter');
+
     await page.goBack();
     await page.locator('.comptes, .etat:text("Aucune erreur")').first().waitFor();
     await page.screenshot({ path: `${captures}/liste-apres.png` });

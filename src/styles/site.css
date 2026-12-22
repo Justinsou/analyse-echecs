@@ -94,6 +94,9 @@ main:focus {
   background: var(--surface);
   z-index: 20;
 }
+h1:focus {
+  outline: none;
+}
 .saut:focus {
   top: 8px;
 }
@@ -352,6 +355,12 @@ textarea {
   display: grid;
   gap: 8px;
   justify-items: start;
+}
+.ecrire-coup .rangee-champ {
+  width: 100%;
+}
+.ecrire-coup .rangee-champ input {
+  flex-basis: 110px;
 }
 
 /* ---------- liste ---------- */
@@ -754,6 +763,10 @@ cg-board square.check {
 }
 .barre-eval.attente {
   opacity: 0.35;
+}
+/* Pendant l'entraînement ou une suite, l'ancien chiffre ne décrit plus ce qu'on voit. */
+.barre-eval.attente .valeur {
+  visibility: hidden;
 }
 .valeur {
   position: absolute;

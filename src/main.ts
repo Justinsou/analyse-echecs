@@ -64,9 +64,16 @@ function ecrireAdresse(lieu: Lieu, remplacer = false): void {
 
 // ---------- écrans ----------
 function afficher(element: HTMLElement, titre: string, garderPlace = false): void {
+  const premier = !contenu.firstElementChild;
   contenu.replaceChildren(element);
   document.title = titre;
-  if (!garderPlace) scrollTo(0, 0);
+  if (garderPlace) return;
+  scrollTo(0, 0);
+  // Le bouton pressé vient de disparaître : au clavier et au lecteur d'écran, on repart du titre du nouvel écran.
+  const h1 = contenu.querySelector('h1');
+  if (premier || !h1) return;
+  h1.tabIndex = -1;
+  h1.focus({ preventScroll: true });
 }
 
 function quitterEcran(): AbortSignal {
@@ -136,6 +143,7 @@ function allerAccueil(erreur = '', nom = '', coller = false): void {
     ),
     "Analyse de parties d'échecs",
   );
+  if (erreur) document.getElementById('nom')?.focus({ preventScroll: true });
 }
 
 function retourAccueil(): void {

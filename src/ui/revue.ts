@@ -5,8 +5,8 @@ import type { Dests, Key } from 'chessground/types';
 import { Chess } from 'chess.js';
 import { compterNotes, type Analyse } from '../lib/analyse.ts';
 import { chances, classer, NOTES, type Couleur, type Evaluation, type Note } from '../lib/evaluation.ts';
-import { conseiller, direCoup, direEffet, expliquer, resumer, type Explication } from '../lib/explication.ts';
-import { lireSuite, sanFrancais, type EtapeSuite, type PartieLue } from '../lib/partie.ts';
+import { conseiller, direCoup, direEffet, echangeEnCours, expliquer, resumer, type Explication } from '../lib/explication.ts';
+import { lireCoupEcrit, lireSuite, sanFrancais, type EtapeSuite, type PartieLue } from '../lib/partie.ts';
 import { creerGraphique, type Graphique } from './graphique.ts';
 import { h, pluriel, texteChances } from './dom.ts';
 import { marqueNiveau, marqueNote } from './marque.ts';
@@ -381,6 +381,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
       avant: a.positions[n - 1],
       apres: a.positions[n],
       tutoyer: options.cestToi && c.couleur === options.vue,
+      echange: echangeEnCours(partie, n - 1, c.couleur === 'white' ? 'w' : 'b'),
     });
   }
 
@@ -430,7 +431,41 @@ export function ecranRevue(options: OptionsRevue): Revue {
             ? "C'est le coup joué dans la partie. Cherche autre chose."
             : 'Ce coup coûte aussi des chances de gagner. Essaie encore.'
           : `Dans la partie, le coup était ${sanFrancais(coup.san)}. Trouve mieux sur le plateau.`;
-    return [enTete(titre), h('p', {}, texte), h('div', { class: 'actions' }, reponse, arreter)];
+    return [enTete(titre), h('p', {}, texte), h('div', { class: 'actions' }, reponse, arreter), ...(statut === 'calcule' ? [] : [saisieDuCoup()])];
+  }
+
+  /** Pour s'entraîner sans souris ni écran tactile : on écrit le coup. Reste ouvert d'un essai à l'autre. */
+  let saisieOuverte = false;
+  function saisieDuCoup(): Node {
+    const message = h('p', { class: 'erreur-champ', id: 'erreur-coup', role: 'alert' });
+    const champ = h('input', { type: 'text', id: 'coup-ecrit', autocomplete: 'off', autocapitalize: 'off', spellcheck: false, maxLength: 8, 'aria-describedby': 'erreur-coup' }) as HTMLInputElement;
+    const formulaire = h(
+      'form',
+      {
+        class: 'saisie-coup',
+        onsubmit: (e: Event) => {
+          e.preventDefault();
+          const uci = lireCoupEcrit(fenDe(demiCoup - 1), champ.value);
+          if (!uci) {
+            message.textContent = champ.value.trim() ? 'Ce coup ne se joue pas dans cette position.' : 'Écris un coup pour continuer.';
+            champ.focus();
+            return;
+          }
+          void essayer(uci.slice(0, 2), uci.slice(2, 4)).then(() => (carte.querySelector<HTMLElement>('#coup-ecrit') ?? carte.querySelector<HTMLElement>('.actions button'))?.focus());
+        },
+      },
+      h('label', { htmlFor: 'coup-ecrit' }, 'Ton coup, par exemple Cf3 ou g1f3'),
+      h('div', { class: 'rangee-champ' }, champ, h('button', { type: 'submit', class: 'bouton' }, 'Vérifier')),
+      message,
+    );
+    const bloc = h('details', { class: 'coller ecrire-coup' }, h('summary', {}, 'Écrire le coup au clavier'), formulaire) as HTMLDetailsElement;
+    bloc.open = saisieOuverte;
+    bloc.addEventListener('toggle', () => {
+      // Sur téléphone, le champ s'ouvre sous la barre du bas : on l'amène à l'écran.
+      if (bloc.open && !saisieOuverte) bloc.scrollIntoView({ block: 'nearest' });
+      saisieOuverte = bloc.open;
+    });
+    return bloc;
   }
 
   function carteCoup(): Node[] {
@@ -448,7 +483,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
       return [
         tete,
         h('p', {}, 'Stockfish préfère ', ...coupEnMots(prefere, 'bon'), '. ', direEffet(avant, prefere.uci) ?? ''),
-        h('p', { class: 'aide' }, a.note === 'bon' ? "L'écart entre les deux est minime." : `${chancesDe(coup.couleur)} passent de ${texteChances(a.avant)} à ${texteChances(a.apres)}.`),
+        ...suiteDuCorrect(demiCoup),
         h('div', { class: 'actions' }, bouton('Voir le coup préféré', () => voirSuite('bonne'))),
       ];
     }
@@ -463,6 +498,23 @@ export function ecranRevue(options: OptionsRevue): Revue {
       h('p', {}, x.consequence),
       ...(a.mat ? [] : [h('p', { class: 'aide' }, `${chancesDe(coup.couleur)} passent de ${texteChances(a.avant)} à ${texteChances(a.apres)}.`)]),
       actions,
+    ];
+  }
+
+  /** Ce qui sépare un coup sans erreur du coup préféré. */
+  function suiteDuCorrect(n: number): Node[] {
+    const a = analyse!.coups[n - 1];
+    const { couleur } = partie.coups[n - 1];
+    const aide = (t: string) => h('p', { class: 'aide' }, t);
+    if (a.note === 'bon') return [aide("L'écart entre les deux est minime.")];
+    const contre = (p: { evaluation: Evaluation }) => p.evaluation.type === 'mat' && p.evaluation.valeur > 0 === (couleur === 'black');
+    if (contre(analyse!.positions[n - 1])) return [aide("L'adversaire avait déjà un mat forcé. Ce coup ne change pas le résultat.")];
+    const x = expliquerCoup(n);
+    if (contre(analyse!.positions[n])) return [h('p', {}, x.consequence), aide('La partie était déjà perdue selon Stockfish.')];
+    const [avant, apres] = [texteChances(a.avant), texteChances(a.apres)];
+    return [
+      ...(x.perte ? [h('p', {}, x.consequence)] : []),
+      aide(avant === apres ? `La partie était déjà jouée. ${chancesDe(couleur)} restent à ${avant}.` : `${chancesDe(couleur)} passent de ${avant} à ${apres}.`),
     ];
   }
 

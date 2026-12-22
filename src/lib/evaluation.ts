@@ -41,6 +41,17 @@ export const NOTES: Record<Note, { nom: string; pluriel: string }> = {
 /** Au-dessous de cette perte, en points de pourcentage, un coup est « bon ». Au-dessus, il est « correct ». */
 export const SEUIL_BON = 2;
 
+/**
+ * Note d'un coup sans erreur. Quand la partie est déjà jouée, les chances ne bougent presque plus :
+ * perdre une dame ou se faire mater plus vite n'est pas « bon » pour autant.
+ */
+export function noterSansErreur(avant: Evaluation, apres: Evaluation, couleur: Couleur): 'bon' | 'correct' {
+  if (sensDuMat(apres, couleur) === -1) return 'correct';
+  if (chances(avant, couleur) - chances(apres, couleur) >= SEUIL_BON) return 'correct';
+  if (avant.type === 'cp' && apres.type === 'cp' && (avant.valeur - apres.valeur) * signe(couleur) >= 100) return 'correct';
+  return 'bon';
+}
+
 const PLAFOND_CP = 1000;
 const MULTIPLICATEUR = -0.00368208;
 
@@ -96,7 +107,8 @@ export function classer(avant: Evaluation, apres: Evaluation, couleur: Couleur):
   // Moins grave quand ça change peu la partie : déjà perdue (mat permis) ou encore gagnante (mat manqué).
   const reste = mat === 'permis' ? avant : apres;
   const cp = reste.type === 'cp' ? reste.valeur * signe(couleur) * (mat === 'permis' ? -1 : 1) : 0;
-  if (cp > 999) return 'revoir';
+  // Le mat arrive dans une partie déjà perdue : ce coup n'a rien changé.
+  if (cp > 999) return mat === 'permis' ? null : 'revoir';
   if (cp > 700) return 'erreur';
   return 'grosse';
 }

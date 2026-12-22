@@ -11,7 +11,7 @@ Site gratuit qui montre à un joueur ses erreurs, partie par partie. Il entre so
 5. `src/lib/explication.ts` dit ce que fait le bon coup, donne au plus un conseil par partie, et dit ce que chaque erreur coûte, seulement avec des faits visibles dans la suite de Stockfish (mat, pièce prise, matériel perdu). Sinon il dit que la position devient moins bonne, sans inventer de raison.
 6. `src/lib/memoire.ts` garde les analyses dans le navigateur, pour ne pas les refaire.
 
-Un coup est signalé quand il fait baisser les chances de gagner : 5 points « À revoir », 10 points « Erreur », 15 points « Grosse erreur ». Les autres coups ont aussi une note : « Meilleur coup » (le choix du moteur), « Bon coup » (moins de 2 points perdus), « Correct » (moins de 5) et « Seul coup possible ». Pas de superlatif. Les formules et les seuils des erreurs viennent du code source public de Lichess. Les adresses sont en haut de `src/lib/evaluation.ts`.
+Un coup est signalé quand il fait baisser les chances de gagner : 5 points « À revoir », 10 points « Erreur », 15 points « Grosse erreur ». Les autres coups ont aussi une note : « Meilleur coup » (le choix du moteur), « Bon coup » (moins de 2 points perdus), « Correct » (moins de 5, ou un coup qui ne change rien parce que la partie est déjà jouée) et « Seul coup possible ». Pas de superlatif. Les formules et les seuils des erreurs viennent du code source public de Lichess. Une différence : un mat permis dans une partie déjà perdue n'est pas signalé. Les adresses sont en haut de `src/lib/evaluation.ts`.
 
 ## Commandes
 

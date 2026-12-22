@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EXEMPLES } from '../src/exemples.ts';
-import { ErreurPgn, finSurEchiquier, lirePgn, lireSuite, sanFrancais } from '../src/lib/partie.ts';
+import { ErreurPgn, finSurEchiquier, lireCoupEcrit, lirePgn, lireSuite, sanFrancais } from '../src/lib/partie.ts';
 import { DECEMBRE } from './fixtures.ts';
 
 describe('lecture du PGN', () => {
@@ -36,4 +36,45 @@ it('écrit les coups avec les lettres françaises', () => {
 it('rejoue une suite UCI et s’arrête au premier coup illégal', () => {
   const depart = lirePgn('1. e4 e5').fenDepart;
   expect(lireSuite(depart, ['e2e4', 'c7c5', 'e4e6', 'a7a6']).map((e) => e.san)).toEqual(['e4', 'c5']);
+});
+
+describe('coup écrit au clavier', () => {
+  const fen = lirePgn('1. e4 e5 2. Bc4 Bc5 3. Nf3 Nf6').coups.at(-1)!.fen;
+  it.each([
+    ['Cxe5', 'f3e5'],
+    ['cxe5', 'f3e5'],
+    ['Nxe5', 'f3e5'],
+    ['f3e5', 'f3e5'],
+    ['F3-E5', 'f3e5'],
+    ['O-O', 'e1g1'],
+    ['0-0', 'e1g1'],
+    ['d4', 'd2d4'],
+    ['Fxf7+', 'c4f7'],
+    ['bonjour', null],
+    ['e8', null],
+    ['', null],
+  ])('%s', (texte, uci) => expect(lireCoupEcrit(fen, texte)).toBe(uci));
+});
+
+describe('partie collée', () => {
+  const erreur = (pgn: string) => {
+    try {
+      lirePgn(pgn);
+    } catch (e) {
+      return (e as Error).message;
+    }
+    return null;
+  };
+  it('lit une partie notée en français', () => {
+    const p = lirePgn('[White "Rémi"]\n[Result "1-0"]\n\n1. e4 e5 2. Cf3 Cc6 3. Fb5 {Cf3 ?} a6 1-0');
+    expect(p.coups.map((c) => c.san)).toEqual(['e4', 'e5', 'Nf3', 'Nc6', 'Bb5', 'a6']);
+    expect(p.blancs).toBe('Rémi');
+  });
+  it('dit ce qui ne va pas', () => {
+    expect(erreur('https://www.chess.com/game/live/1')).toMatch(/lien/);
+    expect(erreur('[Variant "Chess960"]\n[Result "1-0"]\n\n1. e4 e5 1-0')).toMatch(/variante \(Chess960\)/);
+    expect(erreur('[Result "1-0"]\n\n1. e4 1-0\n\n[Result "0-1"]\n\n1. d4 0-1')).toMatch(/plus d'une partie/);
+    expect(erreur('salut')).toMatch(/lisible/);
+    expect(erreur('[Variant "Standard"]\n[Result "1-0"]\n\n1. e4 e5 1-0')).toBeNull();
+  });
 });

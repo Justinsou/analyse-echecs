@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chances, classer, precisions, texteEvaluation, type Evaluation } from '../src/lib/evaluation.ts';
+import { chances, classer, noterSansErreur, precisions, texteEvaluation, type Evaluation } from '../src/lib/evaluation.ts';
 
 const cp = (valeur: number): Evaluation => ({ type: 'cp', valeur });
 const mat = (valeur: number): Evaluation => ({ type: 'mat', valeur });
@@ -33,16 +33,22 @@ describe('classement des coups', () => {
     expect(classer(cp(0), cp(300), 'white')).toBeNull();
     expect(classer(cp(0), cp(-300), 'black')).toBeNull();
   });
-  it('signale un mat permis, moins fort si la partie était déjà perdue', () => {
+  it('signale un mat permis, sauf si la partie était déjà perdue', () => {
     expect(classer(cp(0), mat(-2), 'white')).toBe('grosse');
     expect(classer(cp(-800), mat(-2), 'white')).toBe('erreur');
-    expect(classer(cp(-1200), mat(-2), 'white')).toBe('revoir');
+    expect(classer(cp(-1200), mat(-2), 'white')).toBeNull();
     expect(classer(cp(0), mat(2), 'black')).toBe('grosse');
   });
   it('signale un mat manqué, moins fort si la position reste gagnante', () => {
     expect(classer(mat(2), cp(100), 'white')).toBe('grosse');
     expect(classer(mat(2), cp(800), 'white')).toBe('erreur');
     expect(classer(mat(2), cp(1200), 'white')).toBe('revoir');
+  });
+  it('ne dit pas « bon » d’un coup qui perd une pièce ou se fait mater dans une partie déjà jouée', () => {
+    expect(noterSansErreur(cp(30), cp(20), 'white')).toBe('bon');
+    expect(noterSansErreur(cp(-1058), cp(-1562), 'white')).toBe('correct');
+    expect(noterSansErreur(mat(-3), mat(-1), 'white')).toBe('correct');
+    expect(noterSansErreur(mat(3), mat(4), 'white')).toBe('bon');
   });
   it('accepte de mater plus lentement ou de donner mat', () => {
     expect(classer(mat(2), mat(5), 'white')).toBeNull();
