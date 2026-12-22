@@ -1,7 +1,7 @@
 import type { Mois, PartieChessCom, PartiesDuMois } from '../lib/chesscom.ts';
 import type { Niveau } from '../lib/evaluation.ts';
 import { lireAnalyse } from '../lib/memoire.ts';
-import { h, pluriel } from './dom.ts';
+import { h, partiesDe, pluriel } from './dom.ts';
 import { marqueNiveau } from './marque.ts';
 
 const PAR_PAGE = 40;
@@ -80,7 +80,7 @@ export function ecranListe(nom: string, mois: Mois[], choisi: Mois | null, conte
     h(
       'div',
       { class: 'tete-liste' },
-      h('h1', {}, `Parties de ${nom}`),
+      h('h1', {}, partiesDe(nom)),
       mois.length > 0 &&
         h(
           'div',

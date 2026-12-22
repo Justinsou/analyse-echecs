@@ -887,13 +887,15 @@ progress::-moz-progress-bar {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
   min-height: 44px;
-  padding: 4px 6px;
+  padding: 4px 2px;
   border: 0;
   border-radius: calc(var(--rayon-petit) - 3px);
   background: none;
   font-weight: 600;
+  font-size: 0.95rem;
+  white-space: nowrap;
 }
 .comptes-bilan > div {
   display: flex;

@@ -18,7 +18,7 @@ import { ouvrirMoteur, type Moteur } from './lib/moteur.ts';
 import { ErreurPgn, lirePgn, type PartieLue } from './lib/partie.ts';
 import { APERCU, CODE_SOURCE } from './reglages.ts';
 import { ecranAccueil } from './ui/accueil.ts';
-import { h } from './ui/dom.ts';
+import { h, partiesDe } from './ui/dom.ts';
 import { cleMois, ecranListe, type ContenuListe } from './ui/liste.ts';
 import { ecranRevue, type OptionsRevue, type Revue } from './ui/revue.ts';
 
@@ -155,7 +155,7 @@ async function allerJoueur(nomBrut: string, cle?: string, idPartie?: string): Pr
         },
         reessayer: () => void allerJoueur(nom, cle, idPartie),
       }),
-      `Parties de ${nom}`,
+      partiesDe(nom),
     );
 
   if (joueur?.nom !== nom) {
