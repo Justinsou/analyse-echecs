@@ -58,6 +58,9 @@ export function ecranRevue(options: OptionsRevue): Revue {
   let graphique: Graphique | null = null;
   let plateau: Api;
   let plateauActif = true;
+  /** Dernier demi-coup montré. */
+  let affiche = 0;
+  const mouvement = !matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // ---------- plateau ----------
   const boite = h('div', { class: 'boite-plateau' });
@@ -277,6 +280,9 @@ export function ecranRevue(options: OptionsRevue): Revue {
     }
     const aToi = essai?.statut === 'cherche' || essai?.statut === 'rate';
 
+    // Les pièces glissent d'un coup au suivant. Sur un grand saut, elles bougeraient toutes à la fois.
+    plateau.set({ animation: { enabled: mouvement && (!!suite || !!essai || Math.abs(demiCoup - affiche) <= 1) } });
+    affiche = demiCoup;
     plateau.set({
       fen,
       lastMove: dernier ? cases(dernier) : undefined,
@@ -560,7 +566,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
     coordinates: true,
     premovable: { enabled: false },
     movable: { free: false, showDests: true, events: { after: (orig, dest) => void essayer(orig, dest) } },
-    animation: { enabled: !matchMedia('(prefers-reduced-motion: reduce)').matches, duration: 160 },
+    animation: { enabled: mouvement, duration: 160 },
     drawable: { enabled: false, visible: true, brushes: { meilleur: pinceau('meilleur', jeton('--fleche'), 12), reponse: pinceau('reponse', jeton('--fleche-reponse'), 7) } as never },
   });
   document.addEventListener('keydown', surTouche);
