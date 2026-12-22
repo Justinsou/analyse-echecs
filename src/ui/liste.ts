@@ -14,7 +14,7 @@ const texteMois = (m: Mois) => formatMois.format(new Date(Number(m.annee), Numbe
 const formatHeure = new Intl.DateTimeFormat('fr-CA', { hour: 'numeric', minute: '2-digit' });
 const memeJour = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
 /** « 16 h 12 », ou « 21 décembre à 16 h 12 » si ce n'est pas aujourd'hui. */
-const quand = (t: number) => (memeJour(t, Date.now()) ? formatHeure : formatJour).format(t);
+const quand = (t: number) => (memeJour(t, Date.now()) ? formatHeure : formatJour).format(t).replace(/(\d) h (\d)/, '$1\u00a0h\u00a0$2');
 
 const RESULTATS = { gagne: 'Gagnée', perdu: 'Perdue', nulle: 'Nulle' } as const;
 

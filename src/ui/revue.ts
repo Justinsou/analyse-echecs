@@ -565,7 +565,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
       const note = analyse?.coups[i].note;
       const b = h(
         'button',
-        { type: 'button', class: `coup ${niveau ? `niveau-${niveau}` : ''}`, onclick: () => aller(i + 1) },
+        { type: 'button', class: `coup ${niveau ? `niveau-${niveau}` : ''}`, onclick: () => (aller(i + 1), montrerCarte()) },
         sanFrancais(c.san),
         note ? marqueNote(note) : null,
       );
@@ -586,7 +586,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
       return;
     }
     // Garde le coup visible dans la liste sans faire bouger la page.
-    const haut = courant.offsetTop - listeCoups.offsetTop;
+    const haut = courant.getBoundingClientRect().top - listeCoups.getBoundingClientRect().top + listeCoups.scrollTop;
     if (haut < listeCoups.scrollTop || haut > listeCoups.scrollTop + listeCoups.clientHeight - 48) {
       listeCoups.scrollTop = haut - listeCoups.clientHeight / 2;
     }

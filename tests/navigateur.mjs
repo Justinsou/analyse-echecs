@@ -167,6 +167,15 @@ const essais = {
     const titre = await page.locator('.carte-coup h2').boundingBox();
     const plateau = await page.locator('.cadre-plateau').boundingBox();
     assert.ok(titre.y >= plateau.y + plateau.height && titre.y < 740 - 80, 'la note du coup est visible après Avancer');
+    // Un coup touché dans la liste montre son texte, et la liste reste à la bonne place.
+    const touche = page.locator('.coups .coup').nth(24);
+    await touche.scrollIntoViewIfNeeded();
+    await touche.tap();
+    const apres = await page.locator('.carte-coup h2').boundingBox();
+    const cadre = await page.locator('.cadre-plateau').boundingBox();
+    assert.ok(apres.y >= cadre.y + cadre.height && apres.y < 740 - 80, 'le texte du coup choisi est visible');
+    const [ligne, liste] = [await touche.boundingBox(), await page.locator('.coups').boundingBox()];
+    assert.ok(ligne.y >= liste.y - 1 && ligne.y + ligne.height <= liste.y + liste.height + 1, 'le coup choisi reste visible dans la liste');
     assert.equal(await debordement(page), 0);
 
     await page.getByRole('button', { name: "Retour à l'accueil" }).tap();
