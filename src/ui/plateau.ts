@@ -49,6 +49,13 @@ export function pinceaux(): never {
   return { meilleur: pinceau('meilleur', '--fleche', 12), reponse: pinceau('reponse', '--fleche-reponse', 7) } as never;
 }
 
+/** Nombre de cases qui changent d'une position à l'autre. Un roque en change quatre. */
+function ecart(a: string, b: string): number {
+  const lire = (fen: string) => fen.split(' ')[0].replace(/\d/g, (n) => ' '.repeat(Number(n))).replaceAll('/', '');
+  const [x, y] = [lire(a), lire(b)];
+  return x.length === y.length ? [...x].filter((c, i) => c !== y[i]).length : 64;
+}
+
 export function creerPlateau(orientation: Couleur, jouer: (uci: string) => void): Plateau {
   const mouvement = !matchMedia('(prefers-reduced-motion: reduce)').matches;
   const boite = h('div', { class: 'boite-plateau' });
@@ -88,6 +95,8 @@ export function creerPlateau(orientation: Couleur, jouer: (uci: string) => void)
   }
 
   function montrer(p: Pose): void {
+    // Les pièces glissent d'un coup au suivant. Sur un grand saut, elles bougeraient toutes à la fois.
+    plateau.set({ animation: { enabled: mouvement && ecart(pose.fen, p.fen) <= 5 } });
     pose = p;
     promotion.hidden = true;
     const trait = auTrait(p.fen);
