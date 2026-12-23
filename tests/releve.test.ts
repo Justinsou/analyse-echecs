@@ -101,8 +101,9 @@ describe('mats', () => {
 describe('textes du bilan', () => {
   it('écrit « 1er », et garde les autres jours', () => {
     const le = (j: number) => new Date(2026, 11, j, 12).getTime();
-    expect(fr.jour(le(1))).toBe('1er décembre');
-    expect(fr.jour(le(11))).toBe('11 décembre');
+    expect(fr.jour(le(1), le(22))).toBe('1er décembre');
+    expect(fr.jour(le(11), le(22))).toBe('11 décembre');
+    expect(fr.jour(le(1), new Date(2027, 0, 3).getTime())).toBe('1er décembre 2026');
     expect(fr.moment(le(1))).toMatch(/^1er décembre à/);
     expect(fr.bilan.portee(11, le(1), le(21))).toBe('11 parties finies, du 1er décembre 2026 au 21 décembre 2026.');
   });

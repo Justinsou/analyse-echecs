@@ -181,7 +181,8 @@ export const fr = {
   notation: (san: string) => san.replace(/^[KQRBN]|(?<==)[QRBN]/g, (l) => LETTRES[l]),
   pour100: (n: number) => `${pourcent.format(n)}\u00a0%`,
   mois: (t: Date) => formatMois.format(t),
-  jour: (t: number) => premier(formatJour.format(t)),
+  /** Avec l'année quand ce n'est pas l'année en cours. */
+  jour: (t: number, maintenant = Date.now()) => premier((new Date(t).getFullYear() === new Date(maintenant).getFullYear() ? formatJour : formatDate).format(t)),
   moment: (t: number) => premier(lier(formatMoment.format(t))),
   heure: (t: number) => lier(formatHeure.format(t)),
 

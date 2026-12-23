@@ -126,7 +126,7 @@ export const en: Textes = {
   notation: (san) => san,
   pour100: (n) => `${percent.format(n)}%`,
   mois: (t) => monthFormat.format(t),
-  jour: (t) => dayFormat.format(t),
+  jour: (t, now = Date.now()) => (new Date(t).getFullYear() === new Date(now).getFullYear() ? dayFormat : dateFormat).format(t),
   moment: (t) => tie(momentFormat.format(t)),
   heure: (t) => tie(timeFormat.format(t)),
 
