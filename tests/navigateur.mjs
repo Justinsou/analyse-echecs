@@ -36,7 +36,34 @@ async function nouvelle(options = {}) {
   return page;
 }
 const debordement = (page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-const analyseFinie = (page) => page.locator('.bilan').waitFor({ state: 'visible', timeout: 45_000 });
+/** Une partie s'ouvre erreur par erreur. Ces parcours vérifient l'autre vue, derrière « Toute l'analyse ». */
+const toutVoir = async (page) => {
+  await page.locator('.histoire, .revue').first().waitFor();
+  if (await page.locator('.histoire').count()) await page.locator('.tout-voir').click();
+};
+const analyseFinie = async (page) => {
+  await toutVoir(page);
+  await page.locator('.bilan').waitFor({ state: 'visible', timeout: 45_000 });
+};
+
+async function ouvrirPgn(page, pgn) {
+  await page.goto(base);
+  await page.locator('.coller summary').first().click();
+  await page.locator('#pgn').fill(pgn);
+  await page.locator('.coller form button[type=submit]').click();
+}
+/** Joue au doigt ou à la souris, sur le plateau affiché. */
+async function jouerSur(page, de, vers) {
+  const b = await page.locator('cg-board').boundingBox();
+  const noir = await page.locator('.cg-wrap').first().evaluate((e) => e.classList.contains('orientation-black'));
+  const doigt = await page.evaluate(() => navigator.maxTouchPoints > 0);
+  for (const c of [de, vers]) {
+    const [x, y] = [c.charCodeAt(0) - 96.5, 8.5 - Number(c[1])];
+    const [px, py] = [b.x + (b.width * (noir ? 8 - x : x)) / 8, b.y + (b.height * (noir ? 8 - y : y)) / 8];
+    await (doigt ? page.touchscreen.tap(px, py) : page.mouse.click(px, py));
+  }
+  await page.waitForTimeout(150);
+}
 
 const essais = {
   async 'ordinateur : du nom à la première erreur'() {
@@ -72,6 +99,7 @@ const essais = {
     await page.screenshot({ path: `${captures}/liste-nouvelle.png` });
 
     await page.getByRole('button', { name: /Adversaire_A/ }).click();
+    await toutVoir(page);
     await page.keyboard.press('ArrowRight');
     await page.getByRole('heading', { name: '1. e4', exact: true }).waitFor();
     await page.screenshot({ path: `${captures}/revue-en-cours.png` });
@@ -138,16 +166,21 @@ const essais = {
     await page.getByRole('button', { name: 'Arrêter' }).focus();
     await page.keyboard.press('Enter');
 
+    await page.goBack(); // de toute l'analyse à l'histoire, puis à la liste
+    await page.locator('.histoire').waitFor();
     await page.goBack();
     await page.locator('.comptes, .etat:text("Aucune erreur")').first().waitFor();
     await page.screenshot({ path: `${captures}/liste-apres.png` });
     await page.reload();
     await page.getByRole('button', { name: /Adversaire_A/ }).click();
+    await page.locator('.histoire .etapes').waitFor({ state: 'attached', timeout: 1500 });
+    await toutVoir(page);
     await page.locator('.bilan').waitFor({ timeout: 1500 }); // relu de la mémoire, sans recalcul
     await page.reload();
     await page.getByRole('heading', { name: 'Contre Adversaire_A' }).waitFor(); // l'adresse suffit
     await page.goto(base); // on revient plus tard : la partie est encore là
     await page.getByRole('button', { name: /Contre Adversaire_A/ }).click();
+    await toutVoir(page);
     await page.locator('.bilan').waitFor({ timeout: 3000 });
     await page.goto(base);
     await page.getByRole('button', { name: /Effacer mon nom/ }).click();
@@ -185,7 +218,7 @@ const essais = {
     await page.screenshot({ path: `${captures}/mobile-accueil.png` });
     assert.equal(await debordement(page), 0);
     await page.getByRole('button', { name: /L'Immortelle/ }).tap();
-    await page.getByText('Partie historique donnée en exemple.').waitFor();
+    await page.getByRole('heading', { name: 'Recherche des erreurs' }).waitFor();
     await page.getByRole('button', { name: "Retour à l'accueil" }).tap(); // on quitte pendant le calcul
     await page.getByRole('button', { name: /Toujours jeune/ }).tap();
     await analyseFinie(page);
@@ -614,6 +647,153 @@ const essais = {
     assert.match(transparent, /^transparent f\d$/);
     for (const p of [blancs, noirs, personne]) assert.deepEqual(p.erreurs, []);
   },
+  async "histoire : une erreur à la fois, l'exercice dedans, la relève, puis la fin"() {
+    const PGN = '1. e4 e5 2. Nf3 Nc6 3. Bc4 Nd4 4. Nxe5 Qg5 5. Nxf7 Qxg2 6. Rf1 Qxe4+ 7. Be2 Nf3# 0-1';
+    const parcourir = async (options, langue) => {
+      const fr = langue === 'fr';
+      const page = await nouvelle({ locale: `${langue}-CA`, ...options });
+      await page.addInitScript(() => localStorage.setItem('dernier-nom', 'joueur-test'));
+      await ouvrirPgn(page, `[White "Joueur-Test"]\n[Black "Adversaire_H"]\n[Result "0-1"]\n\n${PGN}`);
+      const titre = () => page.locator('.dit h2').innerText();
+      const principal = page.locator('.dit .principal');
+      const second = page.locator('.dit .actions-h .bouton').nth(1);
+      await principal.waitFor({ timeout: 45_000 });
+      const total = await page.locator('.etapes li').count();
+      assert.ok(total >= 1 && total <= 6);
+      assert.match(await titre(), fr ? /^Coup 4, / : /^Move 4, /);
+      assert.equal(await page.locator('h1').innerText(), total > 1 ? (fr ? `Tes ${total} grosses erreurs` : `Your ${total} big mistakes`) : fr ? 'Ta grosse erreur' : 'Your big mistake');
+
+      // L'erreur jouée est refusée. Ni les flèches du clavier ni le défilement ne font sortir de l'exercice.
+      await principal.click();
+      assert.match(await titre(), fr ? /c'est à toi/ : /your turn/);
+      await page.evaluate(() => scrollTo(0, 300));
+      await page.evaluate(() => scrollTo(0, 0));
+      await jouerSur(page, 'f3', 'e5');
+      assert.equal(await titre(), fr ? 'Pas Cxe5' : 'Not Nxe5');
+      for (const touche of ['ArrowRight', 'ArrowLeft', 'End']) await page.keyboard.press(touche);
+      assert.equal(await titre(), fr ? 'Pas Cxe5' : 'Not Nxe5');
+      await principal.click();
+
+      // Le bon coup : la réponse se voit au complet, avec le plateau, et l'erreur ne revient jamais.
+      await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+      await page.evaluate(() => document.querySelector('.cadre-plateau').scrollIntoView({ block: 'end' }));
+      await jouerSur(page, 'f3', 'd4');
+      assert.equal(await titre(), fr ? 'Oui, Cxd4' : 'Yes, Nxd4');
+      await page.waitForTimeout(1300);
+      const [verdict, plateau] = [await page.locator('.dit h2').boundingBox(), await page.locator('.cadre-plateau').boundingBox()];
+      const haut = page.viewportSize().height;
+      assert.ok(plateau.y >= 0 && verdict.y >= 0 && verdict.y + verdict.height <= haut, 'la réponse et le plateau se voient ensemble');
+      for (const touche of ['ArrowRight', 'ArrowLeft']) await page.keyboard.press(touche);
+      assert.equal(await titre(), fr ? 'Oui, Cxd4' : 'Yes, Nxd4');
+      assert.match(await page.locator('.dit').innerText(), fr ? /L'autre répond exd4/ : /Your opponent replies exd4/);
+
+      // La relève : un indice, le meilleur coup, la réponse de Stockfish, puis on annule.
+      await second.click();
+      const releve = page.locator('.releve h2');
+      assert.equal(await releve.innerText(), fr ? "Tu joues, l'autre répond" : 'You play, they reply');
+      await page.locator('.releve .principal').click();
+      await page.getByText(fr ? "C'est la pièce à jouer." : "That's the piece to play.").first().waitFor({ timeout: 30_000 });
+      await page.locator('.releve .principal').click();
+      await page.getByText(fr ? /^Le meilleur coup : / : /^The best move: /).first().waitFor();
+      await page.locator('.releve .principal').click();
+      await page.locator('.releve h2', { hasText: fr ? /^L'autre joue .* À toi$/ : /^They play .* Your turn$/ }).waitFor({ timeout: 30_000 });
+      // La langue change sans perdre la partie en cours.
+      const coups = (await page.locator('.ligne-releve').innerText()).split(' : ').at(-1).split(': ').at(-1).split(' ').length;
+      assert.equal(coups, 2);
+      await page.evaluate(() => document.querySelector('.langue').click());
+      await page.locator('.releve h2', { hasText: fr ? /^They play / : /^L'autre joue / }).waitFor();
+      await page.evaluate(() => document.querySelector('.langue').click());
+      await page.locator('.releve .petites .bouton').first().click();
+      assert.equal(await releve.innerText(), fr ? "Tu joues, l'autre répond" : 'You play, they reply');
+      await page.locator('.retour-partie').click();
+      assert.equal(await titre(), fr ? 'Oui, Cxd4' : 'Yes, Nxd4');
+
+      // La fin compte le coup trouvé et propose les autres.
+      for (let k = 0; k < total; k++) await (k ? second : principal).click();
+      assert.match(await page.locator('.dit').innerText(), fr ? /Tu as trouvé (le|1) bon coup/ : /You found (the|1) right move/);
+      if (total > 1) {
+        await principal.click();
+        assert.equal(await page.locator('h1').innerText(), fr ? `Coup manqué 1 sur ${total - 1}` : `Missed move 1 of ${total - 1}`);
+      }
+      // Tout le reste est derrière un bouton, et on en revient au même endroit, aussi avec le bouton Précédent.
+      const avant = await titre();
+      await page.locator('.tout-voir').click();
+      await page.locator('.revue .bilan').waitFor();
+      assert.equal(await page.locator('.revue .coups .coup').count(), 14);
+      await page.locator('.vers-histoire').click();
+      assert.equal(await titre(), avant);
+      await page.goBack();
+      await page.locator('.revue').waitFor();
+      await page.goBack();
+      assert.equal(await titre(), avant);
+      assert.equal(await debordement(page), 0);
+      assert.deepEqual(page.erreurs, []);
+    };
+    await Promise.all([parcourir({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } }, 'fr'), parcourir({ viewport: { width: 1280, height: 800 } }, 'en')]);
+  },
+  async 'histoire : aucune erreur, mat au bout de la relève, promotion et moteur en panne'() {
+    const page = await nouvelle({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true });
+    await page.addInitScript(() => localStorage.setItem('dernier-nom', 'joueur-test'));
+    const partie = (coups, resultat, noirs = false) => `[White "${noirs ? 'Adversaire_H' : 'Joueur-Test'}"]\n[Black "${noirs ? 'Joueur-Test' : 'Adversaire_H'}"]\n[Result "${resultat}"]\n\n${coups} ${resultat}`;
+    // Une partie d'un seul coup, sans erreur, et nulle.
+    await ouvrirPgn(page, partie('1. e4', '1/2-1/2'));
+    await page.getByRole('heading', { name: 'Aucune erreur' }).waitFor({ timeout: 45_000 });
+    await page.getByText('Aucune erreur à revoir sur 1 coup.', { exact: true }).waitFor();
+    // La même, du côté des Noirs, qui n'ont pas encore joué.
+    await ouvrirPgn(page, partie('1. e4', '1-0', true));
+    await page.getByRole('heading', { name: 'Aucune erreur' }).waitFor({ timeout: 45_000 });
+
+    // Un mat en 1 raté : après le mat, il n'y a plus de partie à continuer.
+    await ouvrirPgn(page, partie('1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. d3 Nxh5', '0-1'));
+    await page.getByRole('heading', { name: 'Coup 4, tu rates un mat en 1' }).waitFor({ timeout: 45_000 });
+    await page.locator('.dit .principal').tap();
+    await jouerSur(page, 'h5', 'f7');
+    await page.getByRole('heading', { name: 'Oui, Dxf7#' }).waitFor();
+    assert.equal(await page.locator('.dit .actions-h .bouton').count(), 1);
+
+    // La relève jusqu'au mat, avec une promotion en chemin.
+    await ouvrirPgn(page, `[White "Joueur-Test"]\n[Black "Adversaire_H"]\n[Result "1/2-1/2"]\n[SetUp "1"]\n[FEN "7k/P7/6K1/8/8/8/8/8 w - - 0 1"]\n\n1. a8=B Kg8 1/2-1/2`);
+    const titre = page.locator('.histoire h2');
+    await titre.filter({ hasText: /^Coup 1, / }).waitFor({ timeout: 45_000 });
+    await page.locator('.dit .principal').tap();
+    await jouerSur(page, 'a7', 'a8');
+    await page.getByRole('group', { name: 'Ton pion devient' }).waitFor();
+    await page.getByRole('button', { name: 'Fou' }).tap();
+    await page.getByRole('heading', { name: 'Pas a8=F' }).waitFor({ timeout: 30_000 });
+    await page.locator('.dit .principal').tap();
+    await jouerSur(page, 'a7', 'a8');
+    await page.getByRole('button', { name: 'Dame' }).tap();
+    await page.getByRole('heading', { name: 'Oui, a8=D#' }).waitFor({ timeout: 30_000 });
+
+    await ouvrirPgn(page, `[White "Adversaire_H"]\n[Black "Joueur-Test"]\n[Result "1/2-1/2"]\n[SetUp "1"]\n[FEN "8/8/8/8/8/4k3/7q/K6R b - - 0 1"]\n\n1... Qh7 2. Rxh7 Kd3 1/2-1/2`);
+    await titre.filter({ hasText: /^Coup 1, / }).waitFor({ timeout: 45_000 });
+    await page.locator('.dit .principal').tap();
+    await jouerSur(page, 'h2', 'h1');
+    await page.locator('.dit .actions-h .bouton').nth(1).tap();
+    for (let k = 0; k < 25; k++) {
+      const texte = await titre.innerText();
+      if (/mat/.test(texte)) break;
+      const b = page.locator('.releve .principal');
+      await b.filter({ hasText: /indice/ }).and(page.locator('[aria-disabled=false]')).tap({ timeout: 30_000 });
+      await b.filter({ hasText: 'Voir le meilleur coup' }).tap({ timeout: 30_000 });
+      await b.tap();
+      await page.locator('.releve h2', { hasText: /À toi$|mat/ }).waitFor({ timeout: 30_000 });
+    }
+    assert.equal(await titre.innerText(), 'Échec et mat, tu gagnes');
+    await page.getByRole('button', { name: "Recommencer d'ici" }).tap();
+    assert.equal(await titre.innerText(), "Tu joues, l'autre répond");
+    await page.locator('.retour-partie').tap();
+
+    // Le moteur ne démarre plus : le site le dit, et ne montre aucun coup.
+    await page.context().route('**/moteur/**', (r) => r.abort());
+    await ouvrirPgn(page, partie('1. f3 e5 2. g4 Qh4#', '0-1'));
+    await page.getByRole('heading', { name: "L'analyse s'est arrêtée" }).waitFor({ timeout: 45_000 });
+    await page.context().unroute('**/moteur/**');
+    await page.getByRole('button', { name: "Relancer l'analyse" }).tap();
+    await page.getByRole('heading', { name: 'Coup 2, tu laisses un mat en 1' }).waitFor({ timeout: 45_000 });
+    assert.equal(await debordement(page), 0);
+    assert.deepEqual(page.erreurs, []);
+  },
 };
 
 if (process.env.FICHIER) {
@@ -626,6 +806,8 @@ if (process.env.FICHIER) {
     await analyseFinie(page);
     await page.getByRole('button', { name: 'Première erreur' }).click();
     await page.screenshot({ path: `${captures}/fichier-unique.png` });
+    await page.goBack();
+    await page.locator('.histoire').waitFor();
     await page.goBack();
     await page.locator('.comptes').first().waitFor();
     assert.deepEqual(page.erreurs, []);

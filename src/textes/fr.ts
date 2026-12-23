@@ -2,7 +2,7 @@
 import type { PieceSymbol } from 'chess.js';
 import type { Couleur } from '../lib/evaluation.ts';
 import type { Conseil } from '../lib/position.ts';
-import { enFace, type Bascule, type Cible, type CoupADire, type Fait, type Sujet } from './types.ts';
+import { enFace, type Bascule, type Cible, type CoupADire, type Fait, type IdHabitude, type Motif, type Sujet } from './types.ts';
 
 const NOMS: Record<PieceSymbol, [string, string]> = {
   k: ['roi', 'le'],
@@ -501,6 +501,122 @@ export const fr = {
     fiche: (titre: string) => `Fiche : ${titre}`,
     exercer: "S'exercer sur Lichess",
     lireSur: (site: string) => `En lire plus sur ${site}`,
+  },
+
+  histoire: {
+    /** « Tes 5 grosses erreurs ». `coupe` : il y en a d'autres aussi graves. */
+    titre(niveau: 'grosse' | 'erreur' | 'revoir', n: number, qui: Sujet, coupe: boolean): string {
+      const aQui = qui === 'tu' ? '' : ` ${de(qui)}`;
+      if (niveau === 'revoir') return `${pluriel(n, 'coup')}${aQui} à revoir`;
+      const quoi = coupe ? 'plus grosses erreurs' : niveau === 'grosse' ? (n > 1 ? 'grosses erreurs' : 'grosse erreur') : n > 1 ? 'erreurs' : 'erreur';
+      if (n === 1) return qui === 'tu' ? `${niveau === 'grosse' ? 'Ta' : 'Ton'} ${quoi}` : `${niveau === 'grosse' ? 'La ' : "L'"}${quoi}${aQui}`;
+      return `${qui === 'tu' ? 'Tes' : 'Les'} ${n} ${quoi}${aQui}`;
+    },
+    aucune: 'Aucune erreur',
+    recherche: 'Analyse de la partie',
+    tuAs: (c: Couleur) => `Tu as ${camp(c)}`,
+    voirCote: (c: Couleur) => `Voir ${camp(c)}`,
+    toutVoir: "Toute l'analyse",
+    toutVoirAide: "Toute l'analyse : la liste des coups, le graphique et les conseils",
+    revenir: 'Erreur par erreur',
+    etapes: 'Les erreurs de cette partie',
+    attente: 'Recherche des erreurs',
+    attenteTexte: "La première erreur s'ouvre ici dès que c'est prêt.",
+    echec: "L'analyse s'est arrêtée",
+    /** « Coup 4, tu perds un cavalier ». */
+    titreErreur(coup: number, m: Motif, qui: Sujet): string {
+      const lui = enFace(qui);
+      const quoi = ((): string => {
+        switch (m.quoi) {
+          case 'matPermis': return `${v(qui, 'laisses', 'laisse', 'laissent')} un mat en ${m.en}`;
+          case 'matManque': return `${v(qui, 'rates', 'rate', 'ratent')} un mat en ${m.en}`;
+          case 'perte': return `${v(qui, 'perds', 'perd', 'perdent')} ${m.perdues.length ? enumerer(m.perdues) + contre(m.gagnees) : MATERIEL}`;
+          case 'gain': return `${v(qui, 'pouvais', 'pouvait', 'pouvaient')} gagner ${m.gagnees.length ? enumerer(m.gagnees) + contre(m.perdues) : MATERIEL}`;
+          case 'reprise': return `${v(qui, 'ne reprends pas tout', 'ne reprend pas tout', 'ne reprennent pas tout')}`;
+          case 'bascule':
+            switch (m.bilan) {
+              case 'grosPerdu': return `${v(qui, 'perds', 'perd', 'perdent')} presque tout ${possessif(qui)[0]} avantage`;
+              case 'egalise': return `${v(qui, 'perds', 'perd', 'perdent')} ${possessif(qui)[0]} avantage`;
+              case 'renverse': return `l'avantage passe ${qui === 'tu' ? "à l'autre" : a(lui)}`;
+              case 'egalPerdu': return `${qui === 'tu' ? "l'autre prend" : v(lui, 'prends', 'prend', 'prennent')} l'avantage`;
+              case 'reste': return `${v(qui, 'perds', 'perd', 'perdent')} une partie de ${possessif(qui)[0]} avantage`;
+              case 'pire': return `${v(qui, 'prends', 'prend', 'prennent')} plus de retard`;
+              default: return `${v(qui, 'perds', 'perd', 'perdent')} des chances`;
+            }
+        }
+      })();
+      return `Coup ${coup}, ${quoi}`;
+    },
+    /** Le texte se coupe autour des deux chiffres, pour les mettre en valeur. */
+    chances: (qui: Sujet): [string, string, string] => [`${chancesDe(qui)} : `, ' avant, ', ' après.'],
+    essayer: (qui: Sujet): string => (qui === 'tu' ? 'À toi, trouve mieux' : 'Trouve mieux'),
+    suivante: 'Erreur suivante',
+    aLaFin: 'Voir la fin',
+    precedente: 'Erreur précédente',
+    aToi: (coup: number, qui: Sujet) => `Coup ${coup}, ${qui === 'tu' ? "c'est à toi" : `aux ${qui === 'white' ? 'Blancs' : 'Noirs'} de jouer`}`,
+    encore: 'Essaie encore',
+    consigne: (coup: string, qui: Sujet) => `${qui === 'tu' ? `Tu avais joué ${coup}` : `Le coup joué était ${coup}`}. Touche une pièce, puis la case où tu l'envoies.`,
+    regarde: (coup: string) => `Stockfish regarde ${coup}.`,
+    pasVerifie: (coup: string) => `Stockfish n'a pas pu vérifier ${coup} sur cet appareil. Joue-le encore pour réessayer.`,
+    passer: 'Passer',
+    pas: (coup: string) => `Pas ${coup}`,
+    memeCoup: "C'est le coup joué dans la partie.",
+    repondrait: (coup: string, qui: Sujet) => `${qui === 'tu' ? "L'autre répondrait" : `${maj(camp(qui === 'white' ? 'black' : 'white'))} répondraient`} ${coup}. La flèche te le montre.`,
+    repond: (coup: string, qui: Sujet) => `${qui === 'tu' ? "L'autre répond" : `${maj(camp(qui === 'white' ? 'black' : 'white'))} répondent`} ${coup}.`,
+    coute: 'Ce coup coûte aussi des chances de gagner.',
+    essayerEncore: 'Essayer encore',
+    leBonCoup: (coup: string) => `Le bon coup : ${coup}`,
+    leMeilleur: (coup: string) => `Le meilleur, selon Stockfish, était ${coup}.`,
+    garde: (qui: Sujet, avec: string, sans: string) => `${maj(v(qui, 'gardes', 'garde', 'gardent'))} ${avec} de chances de gagner, au lieu de ${sans}.`,
+    continuerPartie: 'Continuer la partie',
+    // La fin.
+    prochaine: 'Pour ta prochaine partie',
+    fini: "C'est tout pour cette partie",
+    habitudes: {
+      fourchette: ['Attention aux fourchettes', "Regarde si une pièce de l'autre peut en attaquer deux des tiennes en même temps."],
+      prise: ['Avant de bouger une pièce', "Regarde si l'autre peut la prendre là où elle va."],
+      laisse: ['Avant de jouer', "Regarde tout ce que l'autre peut prendre, pas seulement la pièce que tu bouges."],
+      attaquee: ["Pense au coup de l'autre", 'Avant de jouer, cherche laquelle de tes pièces il peut attaquer ensuite.'],
+      echec: ['Pense à ton roi', "Avant de jouer, cherche tous les échecs que l'autre peut te donner."],
+      roi: ['Pense à ton roi', "Avant de jouer, regarde ce que l'autre prépare contre lui."],
+      matManque: ["Regarde d'abord tes échecs", 'Un échec peut mener au mat.'],
+      capture: ["Regarde d'abord ce que tu peux prendre", 'Vérifie chaque prise avant de choisir ton coup.'],
+    } as Record<IdHabitude, [string, string]>,
+    auxCoups: (n: number[]) => (n.length === 1 ? `(coup ${n[0]})` : `(coups ${n.slice(0, -1).join(', ')} et ${n.at(-1)})`),
+    score: (trouves: number, sur: number) =>
+      trouves ? (sur === 1 ? 'Tu as trouvé le bon coup.' : `Tu as trouvé ${trouves} bons coups sur ${sur}.`.replace('trouvé 1 bons coups', 'trouvé 1 bon coup')) : "Tu n'as pas encore trouvé de bon coup toi-même.",
+    autres: (n: number) => (n === 1 ? "Il y a une autre erreur dans toute l'analyse." : `Il y a ${n} autres erreurs dans toute l'analyse.`),
+    rejouer: (n: number) => (n === 1 ? 'Rejouer le coup manqué' : `Rejouer les ${n} coups manqués`),
+    revoir: (n: number) => (n === 1 ? "Revoir l'erreur" : `Revoir les ${n} erreurs`),
+    manque: (n: number, sur: number) => `Coup manqué ${n} sur ${sur}`,
+    sansErreur: 'Rien à corriger ici',
+  },
+  releve: {
+    depuis: (coup: number) => `Depuis le coup ${coup}`,
+    tuJoues: "Tu joues, l'autre répond",
+    consigne: "Tu peux aller jusqu'au mat, et annuler autant de fois que tu veux. L'autre, c'est Stockfish, et il joue très fort.",
+    reflechit: (coup: string) => `${coup}, l'autre réfléchit`,
+    vaRepondre: "L'autre réfléchit",
+    repond: (coup: string) => `L'autre joue ${coup}. À toi`,
+    coups: (ligne: string) => `Depuis ta reprise : ${ligne}`,
+    gagne: 'Échec et mat, tu gagnes',
+    perdu: 'Échec et mat, tu perds',
+    nulle: 'Partie nulle',
+    raisonNulle: { stalemate: "Celui qui doit jouer n'a plus aucun coup permis, et son roi n'est pas en échec. C'est un pat.", repetition: 'La même position est arrivée trois fois.', insufficient: 'Il ne reste plus assez de pièces pour faire mat.', '50move': 'Cinquante coups ont passé sans prise ni coup de pion.' },
+    indice: 'Donne-moi un indice',
+    calcule: 'Stockfish calcule',
+    regardePiece: (c: Cible) => `Regarde ${nommer(c)}. C'est la pièce à jouer.`,
+    voirMeilleur: 'Voir le meilleur coup',
+    meilleur: (coup: string) => `Le meilleur coup : ${coup}, selon Stockfish. Joue-le, ou essaie autre chose.`,
+    jouer: 'Jouer ce coup',
+    annuler: 'Annuler',
+    recommencer: 'Recommencer',
+    recommencerDici: "Recommencer d'ici",
+    pasRepondu: "Stockfish n'a pas pu répondre sur cet appareil.",
+    pasIndice: "Stockfish n'a pas pu calculer cette position sur cet appareil. Aucun coup ne s'affiche, parce qu'il ne serait pas vérifié.",
+    reessayer: 'Réessayer',
+    promotion: 'Ton pion devient',
+    pieces: { q: 'Dame', r: 'Tour', b: 'Fou', n: 'Cavalier' },
   },
 
   explication: {

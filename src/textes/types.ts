@@ -40,3 +40,13 @@ export interface CoupADire {
   case: string;
   promotion?: PieceSymbol;
 }
+
+/** Ce que coûte une erreur, en un mot, pour lui donner un titre. Une liste vide : on sait qu'il y a du matériel, sans pouvoir le nommer. */
+export type Motif =
+  | { quoi: 'matPermis' | 'matManque'; en: number }
+  | { quoi: 'perte' | 'gain'; perdues: PieceSymbol[]; gagnees: PieceSymbol[] }
+  | { quoi: 'reprise' }
+  | { quoi: 'bascule'; bilan: Bascule | null };
+
+/** Une habitude tirée des erreurs de la partie. */
+export type IdHabitude = 'fourchette' | 'prise' | 'laisse' | 'attaquee' | 'echec' | 'roi' | 'matManque' | 'capture';

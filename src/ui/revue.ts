@@ -1,7 +1,6 @@
 import { Chessground } from 'chessground';
 import type { Api } from 'chessground/api';
 import type { DrawShape } from 'chessground/draw';
-import type { Dests, Key } from 'chessground/types';
 import { Chess } from 'chess.js';
 import { compterNotes, type Analyse } from '../lib/analyse.ts';
 import { chances, classer, type Couleur, type Evaluation, type Note } from '../lib/evaluation.ts';
@@ -16,6 +15,7 @@ import { creerGraphique, type Graphique } from './graphique.ts';
 import { langueActuelle, T, type IdFiche, type Sujet } from '../textes/index.ts';
 import { h } from './dom.ts';
 import { marqueNiveau, marqueNote } from './marque.ts';
+import { cases, coupsPossibles, decrire, pinceaux } from './plateau.ts';
 
 export interface OptionsRevue {
   partie: PartieLue;
@@ -36,6 +36,8 @@ export interface OptionsRevue {
   /** Où reprendre, quand on refait l'écran dans une autre langue. */
   place?: Place;
   reessayer: () => void;
+  /** Revient à la partie racontée erreur par erreur. */
+  versHistoire: () => void;
   /** Évalue la position obtenue après ces coups, pour juger un coup essayé à l'entraînement. */
   evaluer: (coups: string[], trait: Couleur) => Promise<Pick<Reponse, 'evaluation' | 'suite'>>;
   /** Les bons coups qu'on pouvait jouer à la place du demi-coup `n`. */
@@ -80,7 +82,6 @@ export interface Revue {
 }
 
 const autre = (c: Couleur): Couleur => (c === 'white' ? 'black' : 'white');
-const cases = (uci: string): [Key, Key] => [uci.slice(0, 2) as Key, uci.slice(2, 4) as Key];
 
 export function ecranRevue(options: OptionsRevue): Revue {
   const { partie } = options;
@@ -164,7 +165,12 @@ export function ecranRevue(options: OptionsRevue): Revue {
     h(
       'div',
       { class: 'tete-revue' },
-      h('button', { type: 'button', class: 'lien-retour', onclick: options.retour.action }, options.retour.texte),
+      h(
+        'div',
+        { class: 'liens-revue' },
+        h('button', { type: 'button', class: 'lien-retour', onclick: options.retour.action }, options.retour.texte),
+        h('button', { type: 'button', class: 'bouton vers-histoire', onclick: options.versHistoire }, T().histoire.revenir),
+      ),
       h('h1', {}, options.titre),
       h(
         'p',
@@ -329,11 +335,6 @@ export function ecranRevue(options: OptionsRevue): Revue {
     afficher();
     montrerReponse();
   }
-  function coupsPossibles(fen: string): Dests {
-    const possibles: Dests = new Map();
-    for (const c of new Chess(fen).moves({ verbose: true })) possibles.set(c.from, [...(possibles.get(c.from) ?? []), c.to]);
-    return possibles;
-  }
   function chercherMat(n: number, en: Longueur): void {
     demiCoup = n;
     mat = { en, suites: suitesDeMat(fenDe(n - 1), en) };
@@ -378,14 +379,6 @@ export function ecranRevue(options: OptionsRevue): Revue {
   }
 
   // ---------- affichage ----------
-  const RANGS = 'kqrbnp';
-  function decrire(fen: string): string {
-    const toutes = new Chess(fen, { skipValidation: true }).board().flat().filter((p) => p !== null);
-    const [blancs, noirs] = (['w', 'b'] as const).map((c) =>
-      toutes.filter((p) => p.color === c).sort((a, b) => RANGS.indexOf(a.type) - RANGS.indexOf(b.type)).map((p): [typeof p.type, string] => [p.type, p.square]),
-    );
-    return t.pieces(blancs, noirs);
-  }
   function fenDe(n: number): string {
     return n === 0 ? partie.fenDepart : partie.coups[n - 1].fen;
   }
@@ -960,8 +953,6 @@ export function ecranRevue(options: OptionsRevue): Revue {
   }
 
   // ---------- démarrage ----------
-  const pinceau = (cle: string, color: string, lineWidth: number) => ({ key: cle, color, opacity: 0.9, lineWidth });
-  const couleur = (nom: string) => getComputedStyle(document.documentElement).getPropertyValue(nom).trim();
   plateau = Chessground(boite, {
     fen: partie.fenDepart,
     orientation: vue,
@@ -970,7 +961,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
     premovable: { enabled: false },
     movable: { free: false, showDests: true, events: { after: (orig, dest) => void essayer(orig, dest) } },
     animation: { enabled: mouvement, duration: 160 },
-    drawable: { enabled: false, visible: true, brushes: { meilleur: pinceau('meilleur', couleur('--fleche'), 12), reponse: pinceau('reponse', couleur('--fleche-reponse'), 7) } as never },
+    drawable: { enabled: false, visible: true, brushes: pinceaux() },
   });
   document.addEventListener('keydown', surTouche);
   const taille = new ResizeObserver(() => {

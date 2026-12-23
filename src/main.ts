@@ -29,6 +29,7 @@ import { ecranBilan, type Bilan } from './ui/bilan.ts';
 import { choisirLangue, langueActuelle, langueDuNavigateur, T, type Langue } from './textes/index.ts';
 import { h } from './ui/dom.ts';
 import { cleMois, ecranListe, type ContenuListe, type Suivi } from './ui/liste.ts';
+import { ecranHistoire, type Histoire, type PlaceHistoire } from './ui/histoire.ts';
 import { ecranRevue, type OptionsRevue, type Place, type Revue } from './ui/revue.ts';
 import logoAnglais from './images/logo-en.svg';
 import logoFrancais from './images/logo.svg';
@@ -45,7 +46,9 @@ const nouvelles = new Set<string>();
 /** Rafraîchit la liste affichée. Vide quand l'écran n'est pas la liste du mois le plus récent. */
 let actualiserEnDouce: (() => void) | null = null;
 const DELAI_AUTO = 60_000;
-let revue: Revue | null = null;
+let revue: Revue | Histoire | null = null;
+/** La partie ouverte passe d'« erreur par erreur » à « toute l'analyse » sans se recharger, même avec le bouton Précédent du navigateur. */
+let partieOuverte: { adresse: string; montrer: (complete: boolean) => void } | null = null;
 /** Le dernier bilan montré. On le garde tel quel, pour y revenir après avoir ouvert une partie. */
 let bilan: { nom: string; cle: string; ecran: Bilan; y: number } | null = null;
 let moteurs: Moteur[] = [];
@@ -64,8 +67,11 @@ interface Lieu {
   du?: string;
   au?: string;
   parties?: string;
+  /** « analyse » : la partie est ouverte sur toute l'analyse. Sinon, elle s'ouvre erreur par erreur. */
+  vue?: string;
 }
-const CLES = ['joueur', 'mois', 'partie', 'bilan', 'du', 'au', 'parties'] as const;
+const CLES = ['joueur', 'mois', 'partie', 'bilan', 'du', 'au', 'parties', 'vue'] as const;
+const sansVue = (l: Lieu) => JSON.stringify({ ...l, vue: undefined });
 
 function lireAdresse(): Lieu {
   const p = new URLSearchParams(location.search);
@@ -102,6 +108,7 @@ function quitterEcran(): AbortSignal {
   arret = new AbortController();
   revue?.detruire();
   revue = null;
+  partieOuverte = null;
   // Un calcul en cours continue : au retour, le bilan est prêt.
   if (bilan && document.contains(bilan.ecran.element)) bilan.y = scrollY;
   actualiserEnDouce = null;
@@ -498,7 +505,9 @@ async function chercherPoints(nom: string, mois: Mois, p: PartieChessCom, signal
   return pointsDe(p, connus);
 }
 
-type Presentation = Omit<OptionsRevue, 'partie' | 'reessayer' | 'evaluer' | 'proposer' | 'place'>;
+type Presentation = Omit<OptionsRevue, 'partie' | 'reessayer' | 'evaluer' | 'proposer' | 'place' | 'versHistoire'>;
+/** Au-delà de ce délai, en millisecondes, on dit que le moteur ne répond pas au lieu de faire attendre sans fin. */
+const DELAI_MOTEUR = 45_000;
 
 function allerRevue(partie: PartieLue, id: string | null, presenter: () => Presentation, lirePoints?: (signal: AbortSignal) => Promise<Points | null>): void {
   const signal = quitterEcran();
@@ -521,35 +530,76 @@ function allerRevue(partie: PartieLue, id: string | null, presenter: () => Prese
     return calcul;
   }
 
-  const monter = (place?: Place): Revue => {
-    const presentation = presenter();
-    revue = ecranRevue({
-      partie,
-      ...presentation,
-      place,
-      reessayer: () => allerRevue(partie, id, presenter, lirePoints),
-      proposer: proposerPour,
-      evaluer: async (coups, trait) => {
-        const fin = finSurEchiquier(lireSuite(partie.fenDepart, coups).at(-1)!.fen);
-        if (fin === 'mat') return { evaluation: { type: 'mate', gagnant: trait === 'white' ? 'black' : 'white' }, suite: [] };
-        if (fin === 'nulle') return { evaluation: { type: 'cp', valeur: 0 }, suite: [] };
-        if (!moteurs.length) moteurs = [ouvrirMoteur()];
-        return moteurs[0].evaluer(partie.fenDepart, coups, trait, PROFONDEUR);
-      },
-    });
-    afficher(revue.element, presentation.titre, !!place);
-    if (presentation.mat && !place) revue.montrerCarte();
-    return revue;
+  /** Évalue la position après ces coups. Un moteur arrêté ou muet est remplacé au prochain essai. */
+  const evaluer: OptionsRevue['evaluer'] = async (coups, trait) => {
+    const fin = finSurEchiquier(lireSuite(partie.fenDepart, coups).at(-1)!.fen);
+    if (fin === 'mat') return { evaluation: { type: 'mate', gagnant: trait === 'white' ? 'black' : 'white' }, suite: [] };
+    if (fin === 'nulle') return { evaluation: { type: 'cp', valeur: 0 }, suite: [] };
+    if (!moteurs.length) moteurs = [ouvrirMoteur()];
+    const moteur = moteurs[0];
+    let minuterie = 0;
+    try {
+      return await Promise.race([
+        moteur.evaluer(partie.fenDepart, coups, trait, PROFONDEUR),
+        new Promise<never>((_, non) => (minuterie = window.setTimeout(() => non(new Error('Le moteur ne répond pas.')), DELAI_MOTEUR))),
+      ]);
+    } catch (e) {
+      if (moteurs[0] === moteur) {
+        fermerMoteurs();
+        proposees.clear();
+      }
+      throw e;
+    } finally {
+      clearTimeout(minuterie);
+    }
   };
-  let ecran = monter();
-  redessiner = () => {
-    const place = ecran.place();
-    const y = scrollY;
+
+  // La partie s'ouvre erreur par erreur. Un mat raté, ouvert à partir du bilan, garde son exercice.
+  let complete = !!presenter().mat || lireAdresse().vue === 'analyse';
+  let placeRevue: Place | undefined;
+  let placeHistoire: PlaceHistoire | undefined;
+  const reessayer = () => allerRevue(partie, id, presenter, lirePoints);
+  const basculer = (vers: boolean) => {
+    ecrireAdresse({ ...lieuPartie, vue: vers ? 'analyse' : undefined });
+    montrer(vers);
+  };
+  const montrer = (vers: boolean): void => {
+    if (vers === complete) return;
+    ranger();
+    complete = vers;
+    remonter();
+    scrollTo(0, 0);
+    contenu.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
+  };
+  const ranger = (): void => {
+    if ('montrerCarte' in ecran) placeRevue = ecran.place();
+    else placeHistoire = ecran.place();
     ecran.detruire();
-    ecran = monter(place);
-    if (points) ecran.montrerPoints(points);
+  };
+  const remonter = (): void => {
+    ecran = monter();
+    if (points && 'montrerPoints' in ecran) ecran.montrerPoints(points);
     if (faite) ecran.terminer(faite);
     else if (echec) ecran.echouer(T().problemes.moteur);
+  };
+  const monter = (): Revue | Histoire => {
+    const presentation = presenter();
+    const deja = !!(placeRevue || placeHistoire);
+    const communes = { partie, ...presentation, reessayer, evaluer };
+    const ouverte = complete ? ecranRevue({ ...communes, place: placeRevue, proposer: proposerPour, versHistoire: () => basculer(false) }) : ecranHistoire({ ...communes, place: placeHistoire, toutVoir: () => basculer(true) });
+    revue = ouverte;
+    afficher(ouverte.element, presentation.titre, deja);
+    if (presentation.mat && !deja && 'montrerCarte' in ouverte) ouverte.montrerCarte();
+    for (const h1 of contenu.querySelectorAll('h1')) h1.tabIndex = -1;
+    return ouverte;
+  };
+  const { vue: _, ...lieuPartie } = lireAdresse();
+  let ecran = monter();
+  partieOuverte = { adresse: sansVue(lieuPartie), montrer };
+  redessiner = () => {
+    const y = scrollY;
+    ranger();
+    remonter();
     scrollTo(0, y);
   };
 
@@ -558,7 +608,7 @@ function allerRevue(partie: PartieLue, id: string | null, presenter: () => Prese
     (p) => {
       if (signal.aborted || !p) return;
       points = p;
-      ecran.montrerPoints(p);
+      if ('montrerPoints' in ecran) ecran.montrerPoints(p);
     },
     () => {},
   );
@@ -672,6 +722,7 @@ function habiller(): void {
 // ---------- départ ----------
 function suivreAdresse(): void {
   const lieu = lireAdresse();
+  if (partieOuverte?.adresse === sansVue(lieu) && revue && ('montrerCarte' in revue) !== (lieu.vue === 'analyse')) return partieOuverte.montrer(lieu.vue === 'analyse');
   if (lieu.joueur && lieu.bilan) allerBilan(lieu.joueur, filtreDe(lieu));
   else if (lieu.joueur) void allerJoueur(lieu.joueur, lieu.mois, lieu.partie);
   else if (lieu.partie) allerExemple(lieu.partie);

@@ -1860,6 +1860,417 @@ cg-board square.selected {
   }
 }
 
+/* ---------- histoire : une erreur à la fois ---------- */
+.liens-revue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+.histoire,
+.releve {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.histoire {
+  --cote: min(100%, 35rem, max(17.5rem, 100dvh - 21rem));
+}
+.histoire :is(h1, h2):focus {
+  outline: none;
+}
+.tete-h {
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+}
+.titres {
+  flex: 1;
+  min-width: 0;
+}
+.tete-h h1 {
+  font: 600 1.125rem/1.25 var(--police-texte);
+  text-wrap: balance;
+}
+.sous-titre {
+  color: var(--texte-doux);
+  font-size: 0.925rem;
+  line-height: 1.3;
+}
+.sous-titre .lien-retour {
+  position: relative;
+  min-height: 0;
+  color: var(--texte);
+}
+.sous-titre .lien-retour::after {
+  content: '';
+  position: absolute;
+  inset: -10px -8px;
+}
+.dit p:empty {
+  display: none;
+}
+.retour-h,
+.retour-partie {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.chevron {
+  flex: none;
+  width: 0.6em;
+  height: 0.6em;
+  margin-left: 0.2em;
+  border: solid currentColor;
+  border-width: 0 0 2.5px 2.5px;
+  transform: rotate(45deg);
+}
+.etapes,
+.bande {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.etapes[hidden],
+.bande[hidden] {
+  display: none;
+}
+.etapes {
+  display: none;
+  gap: 6px;
+}
+/* Une barre mince, avec une zone à toucher plus haute qu'elle. */
+.etapes button {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.etapes button::before {
+  content: '';
+  position: absolute;
+  inset: 9px 0;
+  border-radius: 99px;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--trait);
+}
+.etapes .vue::before {
+  background: var(--texte-doux);
+}
+.etapes [aria-current]::before {
+  background: var(--accent);
+}
+.scene {
+  display: grid;
+  grid-template-columns: minmax(0, var(--cote)) minmax(17rem, 1fr);
+  gap: 24px clamp(28px, 5vw, 64px);
+}
+.cadre-bois {
+  --marge-coord: 1.625rem;
+  --taille-coord: 1rem;
+  width: var(--cote);
+  padding: 8px 8px var(--marge-coord) var(--marge-coord);
+}
+.cote-plateau .cadre-bois,
+.scene .cadre-bois {
+  width: 100%;
+}
+.histoire .cadre-plateau {
+  max-width: none;
+  min-width: 0;
+}
+.cadre-bois.jouable cg-board {
+  cursor: pointer;
+}
+.boite-plateau[data-niveau='bon'] square.last-move {
+  background: color-mix(in oklch, var(--bon) 62%, transparent);
+}
+.promotion {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 9rem));
+  align-content: center;
+  justify-content: center;
+  gap: 8px;
+  background: rgb(21 16 13 / 0.88);
+}
+.promotion[hidden] {
+  display: none;
+}
+.promotion p,
+.annuler-promotion {
+  grid-column: 1 / -1;
+  text-align: center;
+}
+.promotion .bouton {
+  min-height: 48px;
+}
+.dit {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+.dit h2 {
+  font-size: clamp(1.65rem, 3.2vw, 2.75rem);
+  line-height: 1.12;
+  text-wrap: balance;
+}
+.dit p {
+  max-width: 34rem;
+  font-size: 1.0625rem;
+  text-wrap: pretty;
+}
+.chances,
+.dit .aide,
+.ligne-releve {
+  color: var(--texte-doux);
+}
+.chances strong {
+  color: var(--texte);
+}
+.chances .basse {
+  color: var(--grosse);
+}
+.habitude strong {
+  display: block;
+}
+.dit progress {
+  max-width: 34rem;
+}
+.actions-h {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  max-width: 28rem;
+  margin-top: auto;
+  padding-top: 8px;
+}
+.actions-h .bouton {
+  flex: 1;
+  min-height: 48px;
+  padding-inline: 12px;
+}
+.actions-h .principal {
+  flex-grow: 1.4;
+}
+.dit:is(.oui, .non) {
+  align-self: end;
+  padding: 22px 24px 24px;
+  border-radius: 18px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dit:is(.oui, .non) {
+    animation: monter-verdict 260ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+}
+.dit.oui {
+  background: var(--feutre);
+}
+.dit.non {
+  background: var(--rate);
+}
+.dit:is(.oui, .non) .bouton:not(.principal) {
+  border-color: #ffffff8c;
+}
+@keyframes monter-verdict {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+.bande {
+  gap: 10px;
+  grid-auto-columns: minmax(0, 13.5rem);
+}
+.bande button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  min-height: 84px;
+  padding: 8px;
+  border: 1px solid var(--trait);
+  border-radius: var(--rayon);
+  background: var(--surface);
+  text-align: left;
+  font-size: 0.925rem;
+  line-height: 1.25;
+}
+.bande [aria-current] {
+  border-color: var(--accent);
+  background: var(--surface-2);
+}
+.mini {
+  position: relative;
+  flex: none;
+  width: 64px;
+  height: 64px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: conic-gradient(var(--case-foncee) 25%, var(--case-claire) 0 50%, var(--case-foncee) 0 75%, var(--case-claire) 0) 0 0 / 25% 25%;
+}
+.mini > * {
+  position: absolute;
+  width: 12.5%;
+  height: 12.5%;
+  will-change: auto;
+}
+.mini i {
+  background: color-mix(in oklch, var(--grosse) 65%, transparent);
+}
+/* La relève : tout devient vert, pour qu'on voie qu'on n'est plus dans la partie jouée. */
+body:has(.releve) {
+  background: var(--feutre);
+}
+.releve .tete-h {
+  justify-content: space-between;
+}
+.releve .depuis {
+  font-weight: 400;
+  font-size: 1rem;
+}
+.releve .bouton:not(.principal) {
+  border-color: #ffffff8c;
+}
+.releve :is(.depuis, .ligne-releve, summary),
+.dit.oui .aide {
+  color: #c9dccf;
+}
+.releve .actions-h,
+.petites {
+  display: grid;
+  gap: 8px;
+}
+.petites {
+  grid-template-columns: 1fr 1fr;
+}
+.bouton[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
+@media (hover: hover) {
+  .bande button:hover {
+    background: var(--surface-2);
+  }
+  :is(.releve, .dit.oui, .dit.non) .bouton:not(.principal):hover {
+    background: #ffffff1f;
+  }
+}
+@media (max-width: 42.5em) {
+  body:has(.histoire) .entete,
+  .histoire .bande,
+  .histoire:not([data-ecran='fin']) .infos-partie {
+    display: none;
+  }
+  main:has(.histoire) {
+    padding-block: 0 24px;
+  }
+  .histoire {
+    --cote: min(100%, max(13.5rem, 100svh - 22.5rem));
+    min-height: 100svh;
+    gap: 6px;
+    padding-top: max(8px, env(safe-area-inset-top));
+  }
+  /* À la fin, le texte compte plus que le plateau. */
+  .histoire[data-ecran='fin'] {
+    --cote: min(100%, max(9.5rem, 100svh - 27.5rem));
+  }
+  .releve {
+    --cote: min(100%, max(13.5rem, 100svh - 22.5rem));
+    flex: 1;
+    gap: 8px;
+  }
+  .histoire .etapes:not([hidden]) {
+    display: grid;
+  }
+  .tete-h {
+    gap: 10px;
+  }
+  .tete-h h1 {
+    font-size: 1.0625rem;
+  }
+  .retour-h {
+    justify-content: center;
+    width: 44px;
+    padding: 0;
+  }
+  .retour-h span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .tout-voir {
+    padding-inline: 12px;
+  }
+  .scene {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  .cadre-bois,
+  .scene .cadre-bois {
+    --marge-coord: 1.25rem;
+    --taille-coord: 0.875rem;
+    width: var(--cote);
+    margin-inline: auto;
+  }
+  .dit {
+    flex: 1;
+    align-items: stretch;
+    gap: 6px;
+    margin-inline: -16px;
+    padding: 8px 16px 0;
+  }
+  .dit h2 {
+    font-size: 1.5rem;
+  }
+  .actions-h .bouton {
+    padding-inline: 8px;
+  }
+  .oui .principal {
+    flex-grow: 1;
+  }
+  .dit p {
+    font-size: 1rem;
+    line-height: 1.4;
+  }
+  .dit:is(.oui, .non) {
+    align-self: stretch;
+    margin-top: 8px;
+    padding: 16px 16px 0;
+    border-radius: 18px 18px 0 0;
+  }
+  /* Les boutons restent sous le pouce, même quand le texte est long. */
+  .actions-h {
+    position: sticky;
+    bottom: 0;
+    z-index: 4;
+    max-width: none;
+    padding-block: 8px max(10px, env(safe-area-inset-bottom));
+    background: linear-gradient(transparent, var(--fond) 8px);
+  }
+  .oui .actions-h,
+  .releve .actions-h {
+    background: linear-gradient(transparent, var(--feutre) 8px);
+  }
+  .non .actions-h {
+    background: linear-gradient(transparent, var(--rate) 8px);
+  }
+}
+
 /* Contraste élevé de Windows : le système enlève les fonds. Le plateau, la barre et le graphique gardent les leurs, sinon ils ne veulent plus rien dire. */
 @media (forced-colors: active) {
   cg-container,
@@ -1867,6 +2278,8 @@ cg-board square.selected {
   .zone-graphique,
   .jeton,
   .pastille,
+  .mini,
+  .etapes button,
   .marque img {
     forced-color-adjust: none;
   }
@@ -1874,7 +2287,9 @@ cg-board square.selected {
     background: var(--fond);
   }
   .bascule button[aria-pressed='true'],
-  .coup[aria-current='true'] {
+  .coup[aria-current='true'],
+  .etapes [aria-current]::before,
+  .bande [aria-current] {
     outline: 3px solid Highlight;
     outline-offset: -3px;
   }

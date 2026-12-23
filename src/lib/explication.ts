@@ -3,7 +3,7 @@
 import { Chess, type Move, type PieceSymbol, type Square } from 'chess.js';
 import type { Analyse, Position } from './analyse.ts';
 import { chances, type Couleur } from './evaluation.ts';
-import { T, type Bascule, type Cible, type Fait, type IdFiche, type Sujet } from '../textes/index.ts';
+import { T, type Bascule, type Cible, type Fait, type IdFiche, type Motif, type Sujet } from '../textes/index.ts';
 import { phraseMenace, type MenacesDuCoup } from './menaces.ts';
 import type { PartieLue } from './partie.ts';
 import { DU_COUP_JOUE } from './position.ts';
@@ -15,6 +15,8 @@ const PIECE_DU_SAN: Record<string, PieceSymbol> = { K: 'k', Q: 'q', R: 'r', B: '
 export interface Explication {
   /** Ce que le coup joué coûte. */
   consequence: string;
+  /** La même chose sans la phrase de la fin, quand un titre la dit déjà. */
+  court?: string;
   /** Ce que le bon coup apporte, quand la suite le montre. */
   gain: string | null;
   /** Réponse la plus forte de l'adversaire, en UCI, pour la flèche. */
@@ -25,6 +27,8 @@ export interface Explication {
   generale: boolean;
   /** Fiche qui va avec cette erreur. */
   fiche: IdFiche | null;
+  /** Le même constat, pour un titre court. */
+  motif: Motif;
 }
 
 /** « Dc7 » devient « la dame va en c7 ». Pour quelqu'un qui ne lit pas la notation. */
@@ -178,7 +182,14 @@ function net(b: Bilan, dite?: PieceSymbol, cote: 'perdues' | 'gagnees' = 'perdue
   return dite && b[cote].includes(dite) && !resultat[cote].includes(dite) ? b : resultat;
 }
 
-export function annuler(b: Bilan): Bilan {
+/** Un titre nomme deux pièces au plus. Au-delà, il dit « du matériel ». */
+function pourTitre(b: Pick<Bilan, 'perdues' | 'gagnees'> | null): Pick<Bilan, 'perdues' | 'gagnees'> {
+  if (!b) return { perdues: [], gagnees: [] };
+  const { perdues, gagnees } = annuler(b);
+  return perdues.length + gagnees.length > 2 ? { perdues: [], gagnees: [] } : { perdues, gagnees };
+}
+
+export function annuler<B extends Pick<Bilan, 'perdues' | 'gagnees'>>(b: B): B {
   const perdues = [...b.perdues];
   const gagnees = [...b.gagnees];
   for (const p of b.perdues) {
@@ -256,6 +267,8 @@ export function expliquer(demande: Demande): Explication {
   const malJouer = materiel(fenAvant, [uci, ...apres.suite], camp);
   let gain: string | null = null;
   let reprise = false;
+  /** Ce que le bon coup gagne, quand on peut le nommer. */
+  let gainNomme: { gagnees: PieceSymbol[]; perdues: PieceSymbol[] } = { gagnees: [], perdues: [] };
   if (matPourMoi) gain = matPourMoi === 1 ? t.faisaitMat(meilleur) : t.forcaitMat(meilleur, matPourMoi);
   else if (bienJouer && bienJouer.points >= 1 && bienJouer.alaFin >= 1 && bienJouer.points > (malJouer?.points ?? 0)) {
     const n = net(bienJouer, prisDuMeilleur, 'gagnees');
@@ -265,22 +278,25 @@ export function expliquer(demande: Demande): Explication {
       gain = t.reprend(meilleur, qui, bienJouer.complet && n.gagnees.length && !n.perdues.length ? n.gagnees : null);
       reprise = true;
     } else if (!bienJouer.complet || echange < 0 || tropLong(n)) gain = t.gagne(meilleur, qui, null);
-    else if (n.gagnees.length) gain = t.gagne(meilleur, qui, n.gagnees, n.perdues);
+    else if (n.gagnees.length) {
+      gain = t.gagne(meilleur, qui, n.gagnees, n.perdues);
+      gainNomme = { gagnees: n.gagnees, perdues: n.perdues };
+    }
   }
 
-  const fin = { gain, reponse: reponseUci, perte: false, generale: false, fiche: null as IdFiche | null };
+  const fin = { gain, reponse: reponseUci, perte: false, generale: false, fiche: null as IdFiche | null, motif: { quoi: 'bascule', bilan: null } as Motif };
 
   // Ce que le coup joué coûte, du plus grave au moins grave.
-  if (apres.evaluation.type === 'mate') return { ...fin, fiche: 'matPermis', consequence: t.permetMat };
+  if (apres.evaluation.type === 'mate') return { ...fin, fiche: 'matPermis', motif: { quoi: 'matPermis', en: 1 }, consequence: t.permetMat };
   const matContre = apres.evaluation.type === 'mat' && apres.evaluation.valeur * signe < 0 ? Math.abs(apres.evaluation.valeur) : 0;
-  if (matContre) return { ...fin, fiche: 'matPermis', consequence: matContre === 1 ? t.matAvec(qui, rep) : t.matForce(qui, rep, matContre) };
+  if (matContre) return { ...fin, fiche: 'matPermis', motif: { quoi: 'matPermis', en: matContre }, consequence: matContre === 1 ? t.matAvec(qui, rep) : t.matForce(qui, rep, matContre) };
 
   // La réponse de l'adversaire est un fait : on la dit toujours, avec ce qu'elle prend.
   const prise = reponse?.captured;
   // Ce que la réponse fait sur l'échiquier : souvent, c'est toute l'explication.
   const faits = reponse && !prise ? lireFaits(joue.after, reponseUci!).filter((f) => f.quoi !== 'sort' && f.quoi !== 'roque') : [];
   const debut = reponse ? t.reponse(qui, rep, prise ? { piece: prise, case: caseDeLaPrise(reponse), vientDeJouer: reponse.to === joue.to } : null, faits) : '';
-  if (matPourMoi) return { ...fin, fiche: 'matManque', perte: !!prise, consequence: phrases(t.laissePasserMat(qui), prise && debut) };
+  if (matPourMoi) return { ...fin, fiche: 'matManque', motif: { quoi: 'matManque', en: matPourMoi }, perte: !!prise, consequence: phrases(t.laissePasserMat(qui), prise && debut) };
 
   // Une tactique reconnue dans la suite de l'adversaire, puis dans la nôtre.
   const contre = chercherTheme(fenAvant, [uci, ...apres.suite], camp === 'w' ? 'b' : 'w');
@@ -292,14 +308,16 @@ export function expliquer(demande: Demande): Explication {
     fin.fiche = contre ? FICHE_DU_THEME[contre.nom] : 'sansDefense';
     const { perdues, gagnees } = net(malJouer!, prise);
     let total: string | null = t.aPerdu(qui, perdues, gagnees);
-    if (!malJouer!.complet || !perdues.length || tropLong({ perdues, gagnees })) total = t.perd(qui);
+    const flou = !malJouer!.complet || !perdues.length || tropLong({ perdues, gagnees });
+    fin.motif = { quoi: 'perte', ...pourTitre(flou ? null : { perdues, gagnees }) };
+    if (flou) total = t.perd(qui);
     // La prise vient d'être dite : on ne la répète pas quand c'est tout ce qui se perd.
     else if (perdues.length === 1 && perdues[0] === prise && !gagnees.length) total = null;
-    return { ...fin, consequence: phrases(debut, ideeContre, total) };
+    return { ...fin, consequence: phrases(debut, ideeContre, total), court: flou ? phrases(debut, ideeContre) : undefined };
   }
-  if (reprise) return { ...fin, consequence: phrases(debut, ideeContre, t.reprendPasTout(qui)) };
+  if (reprise) return { ...fin, motif: { quoi: 'reprise' }, consequence: phrases(debut, ideeContre, t.reprendPasTout(qui)) };
   if (gain) {
-    return { ...fin, gain: phrases(gain, pour && direTheme(pour, false)), fiche: pour ? FICHE_DU_THEME[pour.nom] : prise ? null : 'sansDefense', consequence: phrases(debut, ideeContre, t.rateGain(qui)) };
+    return { ...fin, motif: { quoi: 'gain', ...pourTitre(gainNomme) }, gain: phrases(gain, pour && direTheme(pour, false)), fiche: pour ? FICHE_DU_THEME[pour.nom] : prise ? null : 'sansDefense', consequence: phrases(debut, ideeContre, t.rateGain(qui)), court: phrases(debut, ideeContre) };
   }
 
   // Rien de visible dans le matériel. On cherche une idée vérifiable, sinon on le dit franchement.
@@ -319,18 +337,16 @@ export function expliquer(demande: Demande): Explication {
   const apresLaReponse = position?.quoi === 'pionLaisse' || position?.quoi === 'chasse';
   const gainDit = plus ?? (duCoup ? null : fait);
   const calme = malJouer && malJouer.points + echange >= 0 && malJouer.points >= 0 && malJouer.alaFin >= 0;
+  const dit = [plusDeRoque, idee?.avant, duCoup && !apresLaReponse && fait, idee?.reponse ?? debut, idee?.apres, duCoup && apresLaReponse && fait];
   return {
     ...fin,
     generale: true,
+    court: phrases(...dit),
+    motif: { quoi: 'bascule', bilan: basculeDe(chancesAvant, chancesApres) },
     gain: gainDit ? phrases(meilleurUci && !seSuffit(position?.quoi) && direEffet(fenAvant, meilleurUci), gainDit) : null,
     fiche: idee?.fiche ?? position?.fiche ?? (plusDeRoque ? 'roque' : pour ? FICHE_DU_THEME[pour.nom] : plus ? 'menace' : null),
     consequence: phrases(
-      plusDeRoque,
-      idee?.avant,
-      duCoup && !apresLaReponse && fait,
-      idee?.reponse ?? debut,
-      idee?.apres,
-      duCoup && apresLaReponse && fait,
+      ...dit,
       idee?.reponse || idee?.apres || apresLaReponse ? null : calme ? t.rienPerdu(!!prise, qui, basculeDe(chancesAvant, chancesApres)) : t.moinsBonne(qui),
     ),
   };

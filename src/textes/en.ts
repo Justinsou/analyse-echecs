@@ -3,7 +3,7 @@ import type { PieceSymbol } from 'chess.js';
 import type { Couleur } from '../lib/evaluation.ts';
 import type { Conseil } from '../lib/position.ts';
 import type { Textes } from './fr.ts';
-import { enFace, type Bascule, type Cible, type CoupADire, type Fait, type Sujet } from './types.ts';
+import { enFace, type Bascule, type Cible, type CoupADire, type Fait, type Motif, type Sujet } from './types.ts';
 
 const NAMES: Record<PieceSymbol, string> = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' };
 const the = (p: PieceSymbol) => `the ${NAMES[p]}`;
@@ -428,6 +428,116 @@ export const en: Textes = {
     fiche: (title) => `Lesson: ${title}`,
     exercer: 'Practise on Lichess',
     lireSur: (site) => `Read more on ${site}`,
+  },
+
+  histoire: {
+    titre(level, n, who, cut) {
+      const whoseIt = cap(whose(who));
+      if (level === 'revoir') return `${whoseIt} ${plural(n, 'move')} worth a look`;
+      const what = cut ? 'biggest mistakes' : level === 'grosse' ? (n > 1 ? 'big mistakes' : 'big mistake') : n > 1 ? 'mistakes' : 'mistake';
+      return n === 1 ? `${whoseIt} ${what}` : `${whoseIt} ${n} ${what}`;
+    },
+    aucune: 'No mistakes',
+    recherche: 'Analyzing the game',
+    tuAs: (c) => `You have ${side(c)}`,
+    voirCote: (c) => `See ${side(c)}`,
+    toutVoir: 'Full analysis',
+    toutVoirAide: 'Full analysis: the list of moves, the chart and the tips',
+    revenir: 'One mistake at a time',
+    etapes: 'The mistakes in this game',
+    attente: 'Looking for mistakes',
+    attenteTexte: "The first mistake opens here as soon as it's ready.",
+    echec: 'The analysis stopped',
+    titreErreur(move, m: Motif, who) {
+      const other = enFace(who);
+      const what = ((): string => {
+        switch (m.quoi) {
+          case 'matPermis': return `${v(who, 'allow', 'allows')} mate in ${m.en}`;
+          case 'matManque': return `${v(who, 'miss', 'misses')} a mate in ${m.en}`;
+          case 'perte': return `${v(who, 'lose', 'loses')} ${m.perdues.length ? list(m.perdues) + against(m.gagnees) : MATERIAL}`;
+          case 'gain': return `${nom(who)} could win ${m.gagnees.length ? list(m.gagnees) + against(m.perdues) : MATERIAL}`;
+          case 'reprise': return `${v(who, "don't take everything back", "doesn't take everything back")}`;
+          case 'bascule':
+            switch (m.bilan) {
+              case 'grosPerdu': return `${v(who, 'lose', 'loses')} almost all of ${who === 'tu' ? 'your' : 'the'} advantage`;
+              case 'egalise': return `${v(who, 'lose', 'loses')} ${who === 'tu' ? 'your' : 'the'} advantage`;
+              case 'renverse': return `the advantage goes to ${nom(other)}`;
+              case 'egalPerdu': return `${v(other, 'take', 'takes')} the advantage`;
+              case 'reste': return `${v(who, 'lose', 'loses')} part of ${who === 'tu' ? 'your' : 'the'} advantage`;
+              case 'pire': return `${v(who, 'fall', 'falls')} further behind`;
+              default: return `${v(who, 'lose', 'loses')} winning chances`;
+            }
+        }
+      })();
+      return `Move ${move}, ${what}`;
+    },
+    chances: (who) => [`${chances(who)}: `, ' before, ', ' after.'],
+    essayer: (who) => (who === 'tu' ? 'Your turn, find better' : 'Find a better move'),
+    suivante: 'Next mistake',
+    aLaFin: 'See the end',
+    precedente: 'Previous mistake',
+    aToi: (move, who) => `Move ${move}, ${who === 'tu' ? "it's your turn" : `${side(who as Couleur)} to play`}`,
+    encore: 'Try again',
+    consigne: (move, who) => `${who === 'tu' ? `You played ${move}` : `The move played was ${move}`}. Touch a piece, then the square where you want it to go.`,
+    regarde: (move) => `Stockfish is checking ${move}.`,
+    pasVerifie: (move) => `Stockfish couldn't check ${move} on this device. Play it again to retry.`,
+    passer: 'Skip',
+    pas: (move) => `Not ${move}`,
+    memeCoup: "That's the move played in the game.",
+    repondrait: (move, who) => `${who === 'tu' ? 'Your opponent' : side(who === 'white' ? 'black' : 'white')} would reply ${move}. The arrow shows it.`,
+    repond: (move, who) => `${who === 'tu' ? 'Your opponent' : side(who === 'white' ? 'black' : 'white')} replies ${move}.`,
+    coute: 'This move costs winning chances too.',
+    essayerEncore: 'Try again',
+    leBonCoup: (move) => `The right move: ${move}`,
+    leMeilleur: (move) => `The best one, according to Stockfish, was ${move}.`,
+    garde: (who, withIt, without) => `${cap(v(who, 'keep', 'keeps'))} ${withIt} winning chances, instead of ${without}.`,
+    continuerPartie: 'Play on from here',
+    prochaine: 'For your next game',
+    fini: "That's all for this game",
+    habitudes: {
+      fourchette: ['Watch out for forks', 'Check whether an enemy piece can attack two of yours at the same time.'],
+      prise: ['Before you move a piece', 'Check whether your opponent can take it on its new square.'],
+      laisse: ['Before you play', 'Check everything your opponent can take, not just the piece you move.'],
+      attaquee: ["Think about your opponent's move", 'Before you play, look for which of your pieces can be attacked next.'],
+      echec: ['Think about your king', 'Before you play, look for every check your opponent can give you.'],
+      roi: ['Think about your king', 'Before you play, look at what your opponent is preparing against it.'],
+      matManque: ['Look at your checks first', 'A check can lead to mate.'],
+      capture: ['Look at what you can take first', 'Check every capture before you choose your move.'],
+    },
+    auxCoups: (n) => (n.length === 1 ? `(move ${n[0]})` : `(moves ${n.slice(0, -1).join(', ')} and ${n.at(-1)})`),
+    score: (found, of) => (found ? (of === 1 ? 'You found the right move.' : `You found ${plural(found, 'right move')} out of ${of}.`) : "You haven't found a right move yourself yet."),
+    autres: (n) => (n === 1 ? 'There is one more mistake in the full analysis.' : `There are ${n} more mistakes in the full analysis.`),
+    rejouer: (n) => (n === 1 ? 'Replay the move you missed' : `Replay the ${n} moves you missed`),
+    revoir: (n) => (n === 1 ? 'See the mistake again' : `See the ${n} mistakes again`),
+    manque: (n, of) => `Missed move ${n} of ${of}`,
+    sansErreur: 'Nothing to fix here',
+  },
+  releve: {
+    depuis: (move) => `From move ${move}`,
+    tuJoues: 'You play, they reply',
+    consigne: 'You can go all the way to mate, and undo as many times as you want. The other side is Stockfish, and it plays very well.',
+    reflechit: (move) => `${move}, they're thinking`,
+    vaRepondre: "They're thinking",
+    repond: (move) => `They play ${move}. Your turn`,
+    coups: (line) => `Since you took over: ${line}`,
+    gagne: 'Checkmate, you win',
+    perdu: 'Checkmate, you lose',
+    nulle: 'Draw',
+    raisonNulle: { stalemate: "The side to play has no legal move left, and its king isn't in check. That's stalemate.", repetition: 'The same position came up three times.', insufficient: "There aren't enough pieces left to give mate.", '50move': 'Fifty moves went by without a capture or a pawn move.' },
+    indice: 'Give me a hint',
+    calcule: 'Stockfish is calculating',
+    regardePiece: (c) => `Look at ${at(c)}. That's the piece to play.`,
+    voirMeilleur: 'See the best move',
+    meilleur: (move) => `The best move: ${move}, according to Stockfish. Play it, or try something else.`,
+    jouer: 'Play this move',
+    annuler: 'Undo',
+    recommencer: 'Start over',
+    recommencerDici: 'Start over from here',
+    pasRepondu: "Stockfish couldn't reply on this device.",
+    pasIndice: "Stockfish couldn't calculate this position on this device. No move is shown, because it wouldn't be checked.",
+    reessayer: 'Try again',
+    promotion: 'Your pawn becomes',
+    pieces: { q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight' },
   },
 
   explication: {
