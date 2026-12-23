@@ -139,16 +139,17 @@ interface PartieBrute {
 
 const NULLES = new Set(['agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient']);
 
-const couleurDe = (brute: PartieBrute, nom: string): Couleur => (brute.white.username.toLowerCase() === nom.toLowerCase() ? 'white' : 'black');
+const joueursDe = (brute: PartieBrute, nom: string): { couleur: Couleur; moi: JoueurBrut; autre: JoueurBrut } =>
+  brute.white.username.toLowerCase() === nom.toLowerCase() ? { couleur: 'white', moi: brute.white, autre: brute.black } : { couleur: 'black', moi: brute.black, autre: brute.white };
+const resultatDe = ({ result }: JoueurBrut) => (result === 'win' ? 'gagne' : NULLES.has(result) ? 'nulle' : 'perdu');
+const SCORES = { gagne: 1, nulle: 0.5, perdu: 0 };
 const idDe = (brute: PartieBrute) => brute.uuid ?? brute.url;
 
 export function convertirPartie(brute: PartieBrute, nom: string): PartieChessCom | null {
   // Les variantes (chess960, bughouse, etc.) ont d'autres règles : le site ne les analyse pas.
   if (brute.rules !== 'chess' || !brute.pgn) return null;
-  const couleur = couleurDe(brute, nom);
-  const moi = brute[couleur];
-  const autre = brute[couleur === 'white' ? 'black' : 'white'];
-  const resultat = moi.result === 'win' ? 'gagne' : NULLES.has(moi.result) ? 'nulle' : 'perdu';
+  const { couleur, moi, autre } = joueursDe(brute, nom);
+  const resultat = resultatDe(moi);
   const code = resultat === 'gagne' ? autre.result : moi.result;
   return {
     id: idDe(brute),
@@ -200,6 +201,9 @@ export async function lirePartiesDuMois(nom: string, mois: Mois, options: Option
   parties.sort((a, b) => b.fin - a.fin);
   const classements = brutes
     .filter((b) => b.rules === 'chess' && b.rated === true)
-    .map((b) => ({ id: idDe(b), fin: b.end_time * 1000, type: b.time_class, apres: b[couleurDe(b, nom)].rating }));
+    .map((b) => {
+      const { moi, autre } = joueursDe(b, nom);
+      return { id: idDe(b), fin: b.end_time * 1000, type: b.time_class, apres: moi.rating, score: SCORES[resultatDe(moi)], rival: autre.rating };
+    });
   return { parties, variantes: brutes.length - parties.length, maj: lu.maj, classements };
 }

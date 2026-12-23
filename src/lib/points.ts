@@ -12,6 +12,10 @@ export interface Classement {
   /** « rapid », « blitz », « bullet » ou « daily » : chaque cadence a son propre classement. */
   type: string;
   apres: number;
+  /** 1 pour une victoire, 0,5 pour une nulle, 0 pour une défaite. */
+  score: number;
+  /** Classement de l'adversaire. */
+  rival: number;
 }
 
 export interface Points {
@@ -25,19 +29,50 @@ const precedentes = (p: PartieChessCom, classements: Classement[]) =>
 
 export const aUnePrecedente = (p: PartieChessCom, classements: Classement[]) => precedentes(p, classements).length > 0;
 
+/** Nombre de parties voisines regardées, avant et après, pour vérifier un changement de classement. */
+const VOISINES = 10;
+const VOISINES_MIN = 5;
+
+/** Un changement de classement, et la surprise du résultat : 0,5 pour une victoire contre un joueur de même force, moins si l'adversaire est plus faible. */
+const changement = (avant: number, { apres, score, rival }: Classement) => ({ ecart: apres - avant, surprise: score - 1 / (1 + 10 ** ((rival - avant) / 400)), score });
+type Changement = ReturnType<typeof changement>;
+
+/** Vrai quand le classement monte après une défaite ou descend après une victoire. */
+const contraire = ({ ecart, score }: Changement) => (score === 0 && ecart > 0) || (score === 1 && ecart < 0);
+
+/**
+ * Vrai si le changement ressemble à ceux des parties voisines. Chess.com corrige parfois un classement entre deux parties (points rendus après une tricherie, par exemple).
+ * L'écart entre deux classements ne vient alors pas seulement de la partie. On le voit quand il est trop grand ou trop petit pour la force de l'adversaire.
+ */
+function ressembleAuxVoisines(ici: Changement, voisines: Changement[]): boolean {
+  const forces = voisines.filter((v) => Math.abs(v.surprise) >= 0.25).map((v) => v.ecart / v.surprise);
+  if (forces.length < VOISINES_MIN) return true;
+  const mediane = forces.sort((a, b) => a - b)[forces.length >> 1];
+  const attendu = mediane * ici.surprise;
+  return Math.abs(ici.ecart - attendu) <= Math.max(2, 0.25 * Math.abs(attendu));
+}
+
 /**
  * Classement avant et après la partie : celui publié après la partie classée précédente de la même cadence, puis celui publié après celle-ci.
  * Null pour une partie amicale, une première partie, deux parties finies à la même seconde (on ne sait pas laquelle compte en premier),
- * ou un changement contraire au résultat (chess.com corrige parfois un classement entre deux parties).
+ * un changement contraire au résultat, ici ou dans une partie voisine, ou un changement qui ne ressemble pas à ceux des parties voisines.
  */
 export function pointsDe(p: PartieChessCom, classements: Classement[]): Points | null {
   if (!p.classee) return null;
-  const [derniere, avantDerniere] = precedentes(p, classements);
-  if (!derniere || derniere.fin === p.fin || derniere.fin === avantDerniere?.fin) return null;
-  const points = { avant: derniere.apres, apres: p.classement };
-  const ecart = points.apres - points.avant;
-  if ((p.resultat === 'perdu' && ecart > 0) || (p.resultat === 'gagne' && ecart < 0)) return null;
-  return points;
+  const serie = classements.filter((c) => c.type === p.typeCadence).sort((a, b) => a.fin - b.fin);
+  const rang = serie.findIndex((c) => c.id === p.id);
+  if (rang < 1) return null;
+  const changementDe = (i: number) =>
+    i < 1 || i >= serie.length || serie[i].fin === serie[i - 1].fin || serie[i - 1].fin === serie[i - 2]?.fin || serie[i].fin === serie[i + 1]?.fin ? null : changement(serie[i - 1].apres, serie[i]);
+  const ici = changementDe(rang);
+  if (!ici || contraire(ici)) return null;
+  const voisines: Changement[] = [];
+  for (let i = rang - VOISINES; i <= rang + VOISINES; i++) {
+    const c = i === rang ? null : changementDe(i);
+    if (c) voisines.push(c);
+  }
+  if (voisines.some(contraire) || !ressembleAuxVoisines(ici, voisines)) return null;
+  return { avant: serie[rang - 1].apres, apres: serie[rang].apres };
 }
 
 /** À partir de ces chances de gagner, en pour cent, la partie est encore jouable à égalité. */
