@@ -220,6 +220,27 @@ export function ecranRevue(options: OptionsRevue): Revue {
     const tete = element.querySelector('.tete-revue')!.getBoundingClientRect().bottom;
     scrollTo({ top: scrollY + tete, behavior: 'instant' });
   }
+  /**
+   * Pendant l'exercice, amène la réponse à l'écran, peu importe où la page était rendue. Le plateau reste visible avec elle quand l'écran est assez haut.
+   * On ne bouge pas la page quand la réponse se voit déjà. `avecPlateau` : il faut aussi que le plateau se voie au complet, pour commencer un exercice.
+   */
+  function montrerReponse(avecPlateau = false): void {
+    const cadre = (e: Element) => e.getBoundingClientRect();
+    const colonne = element.querySelector('.colonne-plateau')!;
+    const commandes = cadre(element.querySelector('.commandes-bas')!);
+    const colle = getComputedStyle(colonne).position === 'sticky';
+    const fond = commandes.height ? commandes.top : innerHeight;
+    const haut = cadre(carte).top;
+    const bas = cadre([...carte.children].filter((e) => e.matches('.titre-coup, p')).at(-1)!).bottom;
+    const plateau = cadre(element.querySelector('.cadre-plateau')!);
+    const visible = haut >= (colle ? cadre(colonne).bottom : 0) && bas <= fond;
+    if (visible && !(avecPlateau && (plateau.top < 0 || plateau.bottom > fond))) return;
+    // D'abord le plateau en haut de l'écran, avec la réponse à côté ou juste en dessous.
+    let de = colle ? cadre(element.querySelector('.tete-revue')!).bottom + parseFloat(getComputedStyle(element).rowGap) : cadre(colonne).top - 8;
+    // Sur un écran trop bas pour les deux, la réponse passe avant le haut du plateau.
+    if (!colle && bas - de > fond) de = Math.min(bas - fond + 8, haut - 8);
+    scrollTo({ top: scrollY + de, behavior: 'instant' });
+  }
   function voirSuite(genre: 'bonne' | 'mauvaise'): void {
     if (!analyse || demiCoup === 0) return;
     const uci =
@@ -240,6 +261,12 @@ export function ecranRevue(options: OptionsRevue): Revue {
     essai = { statut: 'cherche' };
     afficher();
     montrerCarte();
+    montrerReponse(true);
+  }
+  /** Le résultat d'un essai, toujours visible. */
+  function repondre(): void {
+    afficher();
+    montrerReponse();
   }
   function coupsPossibles(fen: string): Dests {
     const possibles: Dests = new Map();
@@ -257,7 +284,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
     const pion = new Chess(fenDe(demiCoup - 1)).get(coup.slice(0, 2) as 'a1')?.type === 'p';
     const etape = lireSuite(fenDe(demiCoup - 1), [bonne?.[0] ?? coup + (pion && /[18]$/.test(coup) ? 'q' : '')])[0];
     if (etape) essai = { statut: bonne ? 'trouve' : 'rate', etape };
-    afficher();
+    repondre();
   }
   async function essayer(orig: string, dest: string): Promise<void> {
     if (mat && essai) return essayerMat(mat, orig + dest);
@@ -275,7 +302,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
     else {
       const enCours: Essai = { statut: 'calcule', etape };
       essai = enCours;
-      afficher();
+      repondre();
       const { couleur } = partie.coups[cible - 1];
       try {
         const e = await options.evaluer([...partie.coups.slice(0, cible - 1).map((c) => c.uci), uci], autre(couleur));
@@ -286,7 +313,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
         essai = { statut: 'cherche' };
       }
     }
-    afficher();
+    repondre();
   }
 
   // ---------- affichage ----------
@@ -498,7 +525,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
     const x = expliquerCoup(demiCoup);
     const reponse = bouton(t.voirReponse, () => {
       essai = { statut: 'reponse' };
-      afficher();
+      repondre();
     });
     const arreter = bouton(t.arreter, () => aller(demiCoup));
     const bonCoup = lireSuite(fenDe(demiCoup - 1), analyse!.positions[demiCoup - 1].suite.slice(0, 1))[0];
@@ -540,7 +567,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
     }
     const voir = bouton(t.voirMat, () => {
       essai = { statut: 'reponse' };
-      afficher();
+      repondre();
     });
     return [
       enTete(statut === 'rate' ? t.pas(san(etape!.san)) : t.matLa(en)),
@@ -573,7 +600,10 @@ export function ecranRevue(options: OptionsRevue): Revue {
             champ.focus();
             return;
           }
-          void essayer(uci.slice(0, 2), uci.slice(2, 4)).then(() => (carte.querySelector<HTMLElement>('#coup-ecrit') ?? carte.querySelector<HTMLElement>('.actions button'))?.focus());
+          void essayer(uci.slice(0, 2), uci.slice(2, 4)).then(() => {
+            (carte.querySelector<HTMLElement>('#coup-ecrit') ?? carte.querySelector<HTMLElement>('.actions button'))?.focus();
+            montrerReponse();
+          });
         },
       },
       h('label', { htmlFor: 'coup-ecrit' }, t.tonCoup),

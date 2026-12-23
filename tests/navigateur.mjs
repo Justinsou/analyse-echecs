@@ -337,6 +337,69 @@ const essais = {
     assert.equal(await debordement(page), 0);
     assert.deepEqual(page.erreurs, []);
   },
+  async "entraînement : la réponse se voit toujours, peu importe où la page était rendue"() {
+    // 4. d3 rate Dxf7 mat. On joue au doigt ou à la souris, après avoir fait défiler la page.
+    const partie = {
+      ...DECEMBRE.games[0], uuid: 'test-pratique', end_time: 1764700000,
+      pgn: '\n\n1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. d3 Nxh5 0-1',
+      white: { ...DECEMBRE.games[0].white, username: 'Joueur-Test', result: 'resigned' }, black: { ...DECEMBRE.games[0].black, username: 'Adversaire_P', result: 'win' },
+    };
+    const essayer = async (options, ecrans, langue) => {
+      const page = await nouvelle({ ...options, locale: `${langue}-CA` });
+      page.decembre = { games: [partie] };
+      await page.goto(`${base}?joueur=joueur-test&mois=2026-12&partie=test-pratique`);
+      await analyseFinie(page);
+      const jouer = async (...coup) => {
+        for (const c of coup) {
+          const b = await page.locator('cg-board').boundingBox();
+          const x = b.x + ((c.charCodeAt(0) - 96.5) * b.width) / 8;
+          const y = b.y + ((8.5 - Number(c[1])) * b.height) / 8;
+          await (options.hasTouch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+        }
+      };
+      const seVoit = (texte) =>
+        page.waitForFunction((texte) => {
+          const titre = document.querySelector('.carte-coup h2');
+          const lignes = [titre, ...document.querySelectorAll('.carte-coup > p')].flatMap((e) => {
+            const r = document.createRange();
+            r.selectNodeContents(e);
+            return [...r.getClientRects()].filter((q) => q.width > 1);
+          });
+          // Rien par-dessus : ni le plateau, ni les commandes, ni le bord de l'écran.
+          return new RegExp(texte).test(titre.innerText) && lignes.every((q) => document.elementFromPoint(q.left + 2, q.top + 1)?.closest('.carte-coup') && document.elementFromPoint(q.left + 2, q.bottom - 1)?.closest('.carte-coup'));
+        }, texte, { timeout: 8000 });
+      const [non, oui, reponse] = langue === 'fr' ? ['^Pas ', '^Oui, Dxf7', '^La réponse'] : ['^Not ', '^Yes, Qxf7', '[Aa]nswer'];
+      for (const [width, height] of ecrans) {
+        await page.setViewportSize({ width, height });
+        for (const y of [0, 120, 400]) {
+          await page.keyboard.press('Home');
+          await page.locator('.carte-coup > .actions button').last().evaluate((b) => b.click());
+          for (const [coup, titre] of [[['d2', 'd3'], non], [['h5', 'f7'], oui]]) {
+            await page.evaluate((y) => scrollTo(0, y), y);
+            // Le plateau peut défiler avec la page. S'il n'est pas au complet à l'écran, on demande la réponse.
+            const b = await page.locator('cg-board').boundingBox();
+            const bas = (await page.locator('.commandes-bas').boundingBox())?.y ?? height;
+            if (b.y >= 0 && b.y + b.height <= bas) {
+              await jouer(...coup);
+              await seVoit(titre);
+            } else {
+              await page.locator('.carte-coup > .actions button').first().evaluate((e) => e.click());
+              await seVoit(reponse);
+              break;
+            }
+          }
+        }
+      }
+      assert.deepEqual(page.erreurs, []);
+      await page.context().close();
+    };
+    const tel = { hasTouch: true, isMobile: true };
+    await Promise.all([
+      essayer(tel, [[390, 664], [320, 568]], 'fr'),
+      essayer(tel, [[375, 553], [664, 390]], 'en'),
+      essayer({}, [[1280, 800], [844, 390]], 'fr'),
+    ]);
+  },
   async 'bilan du compte : chiffres, dates, mat raté et retour'() {
     const page = await nouvelle({ viewport: { width: 390, height: 740 }, isMobile: true, hasTouch: true });
     page.octobre = OCTOBRE;
@@ -494,17 +557,22 @@ const seulement = process.env.SEULEMENT;
 if (seulement) for (const nom of Object.keys(essais)) if (!nom.includes(seulement)) delete essais[nom];
 
 let echecs = 0;
-await Promise.all(
-  Object.entries(essais).map(async ([nom, essai]) => {
-    try {
-      await essai();
-      console.log(`réussi : ${nom}`);
-    } catch (e) {
-      echecs++;
-      console.error(`ÉCHEC : ${nom}\n`, e);
-    }
-  }),
-);
+const lancer = (liste) =>
+  Promise.all(
+    liste.map(async ([nom, essai]) => {
+      try {
+        await essai();
+        console.log(`réussi : ${nom}`);
+      } catch (e) {
+        echecs++;
+        console.error(`ÉCHEC : ${nom}\n`, e);
+      }
+    }),
+  );
+// En deux temps : chaque parcours fait tourner le moteur, et trop à la fois dépasse les délais.
+const tous = Object.entries(essais).filter(([nom]) => nom.includes(process.env.SEULEMENT ?? ''));
+await lancer(tous.slice(0, 4));
+await lancer(tous.slice(4));
 await nav.close();
 await serveur.close();
 process.exit(echecs ? 1 : 0);
