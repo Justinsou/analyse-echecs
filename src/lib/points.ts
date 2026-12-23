@@ -27,11 +27,11 @@ export interface Points {
 const precedentes = (p: PartieChessCom, classements: Classement[]) =>
   classements.filter((c) => c.id !== p.id && c.type === p.typeCadence && c.fin <= p.fin).sort((a, b) => b.fin - a.fin);
 
-export const aUnePrecedente = (p: PartieChessCom, classements: Classement[]) => precedentes(p, classements).length > 0;
-
 /** Nombre de parties voisines regardées, avant et après, pour vérifier un changement de classement. */
 const VOISINES = 10;
 const VOISINES_MIN = 5;
+/** Vrai quand il ne sert à rien de lire un mois de plus : toutes les voisines d'avant sont là. */
+export const assezDePrecedentes = (p: PartieChessCom, classements: Classement[]) => precedentes(p, classements).length > VOISINES + 1;
 
 /** Un changement de classement, et la surprise du résultat : 0,5 pour une victoire contre un joueur de même force, moins si l'adversaire est plus faible. */
 const changement = (avant: number, { apres, score, rival }: Classement) => ({ ecart: apres - avant, surprise: score - 1 / (1 + 10 ** ((rival - avant) / 400)), score });
@@ -46,7 +46,8 @@ const contraire = ({ ecart, score }: Changement) => (score === 0 && ecart > 0) |
  */
 function ressembleAuxVoisines(ici: Changement, voisines: Changement[]): boolean {
   const forces = voisines.filter((v) => Math.abs(v.surprise) >= 0.25).map((v) => v.ecart / v.surprise);
-  if (forces.length < VOISINES_MIN) return true;
+  // Trop peu de voisines pour vérifier : on ne sait pas, donc on se tait.
+  if (forces.length < VOISINES_MIN) return false;
   const mediane = forces.sort((a, b) => a - b)[forces.length >> 1];
   const attendu = mediane * ici.surprise;
   return Math.abs(ici.ecart - attendu) <= Math.max(2, 0.25 * Math.abs(attendu));
@@ -55,7 +56,7 @@ function ressembleAuxVoisines(ici: Changement, voisines: Changement[]): boolean 
 /**
  * Classement avant et après la partie : celui publié après la partie classée précédente de la même cadence, puis celui publié après celle-ci.
  * Null pour une partie amicale, une première partie, deux parties finies à la même seconde (on ne sait pas laquelle compte en premier),
- * un changement contraire au résultat, ici ou dans une partie voisine, ou un changement qui ne ressemble pas à ceux des parties voisines.
+ * un changement contraire au résultat, ici ou dans une partie voisine, un changement qui ne ressemble pas à ceux des parties voisines, ou trop peu de voisines pour le vérifier.
  */
 export function pointsDe(p: PartieChessCom, classements: Classement[]): Points | null {
   if (!p.classee) return null;

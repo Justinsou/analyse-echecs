@@ -39,9 +39,19 @@ export const DECEMBRE = {
   ],
 };
 
+/** Des parties d'avant, sans PGN : leurs changements de classement servent à vérifier ceux des parties de test. */
+const avant = (type: string, cadence: string, fin: number, bas: number, pas: number) =>
+  [0, 1, 0, 1, 0, 1].map((haut, i) => ({
+    url: `https://www.chess.com/game/live/${type}${i}`, uuid: `avant-${type}-${i}`,
+    time_control: cadence, end_time: fin + 1000 * i, rated: true, time_class: type, rules: 'chess',
+    white: joueur('Joueur-Test', bas + pas * haut, haut ? 'win' : 'resigned'), black: joueur('Adversaire_G', bas + pas * (1 - haut), haut ? 'resigned' : 'win'),
+  }));
+
 /** Le mois d'avant : une partie rapide et une partie blitz sans PGN, que le site ne sait pas analyser mais dont le classement compte, puis une défaite nette. */
 export const OCTOBRE = {
   games: [
+    ...avant('rapid', '600', 1760900000, 782, 8),
+    ...avant('blitz', '180', 1760900500, 781, 9),
     {
       url: 'https://www.chess.com/game/live/0', uuid: 'test-0',
       time_control: '600', end_time: 1761000000, rated: true, time_class: 'rapid', rules: 'chess',

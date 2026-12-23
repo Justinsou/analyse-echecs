@@ -19,7 +19,7 @@ import type { MatRate } from './lib/faits.ts';
 import { lireToutes } from './lib/lecteur.ts';
 import { chercherMenaces, coupsSansRaison } from './lib/menaces.ts';
 import { ouvrirMoteur, type Moteur } from './lib/moteur.ts';
-import { aUnePrecedente, pointsDe, type Classement, type Points } from './lib/points.ts';
+import { assezDePrecedentes, pointsDe, type Classement, type Points } from './lib/points.ts';
 import { proposer, type Proposition } from './lib/propositions.ts';
 import { lirePeriode, type Filtre, type Genre, type Periode } from './lib/releve.ts';
 import { ErreurPgn, estTerminee, finSurEchiquier, lirePgn, lireSuite, type PartieLue } from './lib/partie.ts';
@@ -493,9 +493,9 @@ async function chercherPoints(nom: string, mois: Mois, p: PartieChessCom, signal
     let lues = moisLus.get(cle);
     if (!lues) moisLus.set(cle, (lues = await lirePartiesDuMois(nom, m, { signal })));
     connus.push(...lues.classements);
-    if (aUnePrecedente(p, connus)) return pointsDe(p, connus);
+    if (assezDePrecedentes(p, connus)) break;
   }
-  return null;
+  return pointsDe(p, connus);
 }
 
 type Presentation = Omit<OptionsRevue, 'partie' | 'reessayer' | 'evaluer' | 'proposer' | 'place'>;

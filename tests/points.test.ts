@@ -11,12 +11,16 @@ const c = (id: string, fin: number, apres: number, plus: Partial<Classement> = {
 /** La partie à vérifier : une défaite contre un joueur de même force. */
 const elle = (plus: Partial<Classement> = {}) => c('p', 1000, 1551, { score: 0, ...plus });
 
+/** Huit parties d'avant contre des joueurs de même force, à 10 points chacune, qui finissent à `fin`. */
+const serie = (fin: number) => [1, 0, 1, 0, 1, 0, 1, 0].map((haut, i) => c(`s${i}`, 10 * (i + 1), fin + 10 * haut, { score: haut, rival: fin + 10 * (1 - haut) }));
+
 describe('points perdus', () => {
   it('prend la dernière partie classée de la même cadence', () => {
-    expect(pointsDe(partie({}), [c('a', 500, 1540), c('b', 900, 1561), c('x', 950, 1200, { type: 'blitz' }), elle(), c('z', 2000, 1560)])).toEqual({ avant: 1561, apres: 1551 });
+    expect(pointsDe(partie({}), [...serie(1551), c('b', 900, 1561, { rival: 1551 }), c('x', 950, 1200, { type: 'blitz' }), elle({ rival: 1561 }), c('z', 2000, 1561)])).toEqual({ avant: 1561, apres: 1551 });
   });
   it("n'invente rien quand le chiffre ne peut pas être établi", () => {
     expect(pointsDe(partie({}), [elle()]), 'première partie').toBeNull();
+    expect(pointsDe(partie({}), [c('a', 500, 1551), c('b', 900, 1561), elle()]), 'trop peu de parties pour vérifier').toBeNull();
     expect(pointsDe(partie({ classee: false }), [c('b', 900, 1561)]), 'partie amicale').toBeNull();
     expect(pointsDe(partie({}), [c('b', 1000, 1561), elle()]), 'finies à la même seconde').toBeNull();
     expect(pointsDe(partie({}), [c('b', 900, 1561), elle(), c('z', 1000, 1540)]), 'finies à la même seconde').toBeNull();
@@ -26,8 +30,8 @@ describe('points perdus', () => {
     expect(pointsDe(partie({}), [c('a', 800, 1570), c('b', 900, 1561), elle()]), 'une partie voisine contredit son résultat').toBeNull();
   });
   it('une nulle peut faire monter ou descendre', () => {
-    expect(pointsDe(partie({ resultat: 'nulle' }), [c('b', 900, 1540), elle({ score: 0.5 })])).toEqual({ avant: 1540, apres: 1551 });
-    expect(pointsDe(partie({ resultat: 'nulle' }), [c('b', 900, 1553), elle({ score: 0.5 })])).toEqual({ avant: 1553, apres: 1551 });
+    expect(pointsDe(partie({ resultat: 'nulle' }), [...serie(1545), elle({ score: 0.5, rival: 1805 })])).toEqual({ avant: 1545, apres: 1551 });
+    expect(pointsDe(partie({ resultat: 'nulle' }), [...serie(1553), elle({ score: 0.5, rival: 1530 })])).toEqual({ avant: 1553, apres: 1551 });
   });
   it('se tait quand le changement ne ressemble pas à ceux des parties voisines', () => {
     // Six victoires à 8 points contre des joueurs de même force, puis la défaite.
@@ -41,8 +45,8 @@ describe('points perdus', () => {
     const lire = (corps: unknown) => lirePartiesDuMois('joueur-test', { annee: '2026', mois: '10' }, { fetch: async () => new Response(JSON.stringify(corps)) });
     const octobre = await lire(OCTOBRE);
     expect(octobre.parties.map((p) => p.id)).toEqual(['test-01']);
-    expect(octobre.classements[0]).toEqual({ id: 'test-0', fin: 1761000000000, type: 'rapid', apres: 798, score: 1, rival: 801 });
-    expect(octobre.classements).toHaveLength(3);
+    expect(octobre.classements.find((x) => x.id === 'test-0')).toEqual({ id: 'test-0', fin: 1761000000000, type: 'rapid', apres: 798, score: 1, rival: 801 });
+    expect(octobre.classements).toHaveLength(15);
     expect(pointsDe(octobre.parties[0], octobre.classements)).toEqual({ avant: 799, apres: 790 });
     const decembre = await lire({ games: [...DECEMBRE.games, { ...DECEMBRE.games[0], uuid: 'amicale', rated: false }] });
     expect(decembre.classements.map((x) => x.id)).toEqual(['test-1', 'test-2']);

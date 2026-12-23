@@ -241,8 +241,8 @@ export const en: Textes = {
     auTemps: 'Losses on time',
     enAvance: 'While ahead in pieces',
     pointsEnTout: (n, known, all) =>
-      known === all ? `${plural(n, 'rating point')} lost in ${all > 1 ? 'these games' : 'this game'}.` : `${plural(n, 'rating point')} lost in ${known} of these ${all} games. The others are unrated, or chess.com doesn't let us know.`,
-    pointsInconnus: "The points lost aren't known: these games are unrated, or chess.com doesn't let us know.",
+      known === all ? `${plural(n, 'rating point')} lost in ${all > 1 ? 'these games' : 'this game'}.` : `${plural(n, 'rating point')} lost in ${known} of these ${all} games. The others are unrated, or the points can't be checked.`,
+    pointsInconnus: "The points lost aren't known: these games are unrated, or the points can't be checked.",
     aideAvance: "Ahead means at least 5 points of pieces more than the other player in the final position, the value of a rook. A queen is worth 9, a rook 5, a bishop or knight 3, a pawn 1. It doesn't say the position was winning.",
     aucuneAuTemps: 'No losses on time.',
     points: (n) => `${plural(n, 'point')} lost`,

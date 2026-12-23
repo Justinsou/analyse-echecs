@@ -301,8 +301,8 @@ export const fr = {
     auTemps: 'Défaites au temps',
     enAvance: 'Avec une avance en pièces',
     pointsEnTout: (n: number, sur: number, tout: number) =>
-      sur === tout ? `${pluriel(n, 'point')} de classement perdu${n > 1 ? 's' : ''} dans ${tout > 1 ? 'ces parties' : 'cette partie'}.` : `${pluriel(n, 'point')} de classement perdu${n > 1 ? 's' : ''} dans ${sur} de ces ${tout} parties. Pour les autres, c'est une partie amicale, ou chess.com ne permet pas de le savoir.`,
-    pointsInconnus: 'Les points perdus ne sont pas connus : ce sont des parties amicales, ou chess.com ne permet pas de le savoir.',
+      sur === tout ? `${pluriel(n, 'point')} de classement perdu${n > 1 ? 's' : ''} dans ${tout > 1 ? 'ces parties' : 'cette partie'}.` : `${pluriel(n, 'point')} de classement perdu${n > 1 ? 's' : ''} dans ${sur} de ces ${tout} parties. Pour les autres, c'est une partie amicale, ou on ne peut pas le vérifier.`,
+    pointsInconnus: 'Les points perdus ne sont pas connus : ce sont des parties amicales, ou on ne peut pas les vérifier.',
     aideAvance: 'Une avance, c\'est au moins 5 points de pièces de plus que l\'autre à la dernière position, la valeur d\'une tour. La dame vaut 9, la tour 5, le fou et le cavalier 3, le pion 1. Ça ne dit pas que la position était gagnée.',
     aucuneAuTemps: 'Aucune défaite au temps.',
     points: (n: number) => (n > 1 ? `${n} points perdus` : `${n} point perdu`),
