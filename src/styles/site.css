@@ -131,7 +131,8 @@ main,
 main {
   padding-block: 8px 56px;
 }
-.langue {
+.langue,
+.lien-pied {
   min-height: 44px;
   padding: 0 4px;
   border: 0;
@@ -141,13 +142,21 @@ main {
   text-underline-offset: 4px;
 }
 .pied {
-  padding-block: 20px 28px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+  padding-block: 4px max(4px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--trait);
   color: var(--texte-doux);
   font-size: 0.875rem;
 }
-.pied p {
-  max-width: 80ch;
+.pied .langue {
+  margin-left: auto;
+}
+#credits {
+  flex-basis: 100%;
+  padding-bottom: 12px;
 }
 .aide {
   color: var(--texte-doux);
@@ -176,7 +185,7 @@ main {
   color: var(--sur-accent);
 }
 .bouton:disabled {
-  opacity: 0.45;
+  opacity: 0.55;
 }
 @media (hover: hover) {
   .bouton:hover:not(:disabled) {
@@ -259,7 +268,7 @@ textarea {
     transform: none;
   }
 }
-@media (min-width: 900px) {
+@media (min-width: 56.25em) {
   .accueil {
     grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
     column-gap: clamp(24px, 4vw, 64px);
@@ -276,7 +285,7 @@ textarea {
     mask-composite: intersect;
   }
 }
-@media (max-width: 899px) {
+@media (max-width: 56.1875em) {
   .accueil > .exemples,
   .accueil > .coller {
     order: 1;
@@ -311,7 +320,7 @@ textarea {
   min-height: 52px;
   font-size: 1.1rem;
 }
-@media (max-width: 480px) {
+@media (max-width: 30em) {
   .rangee-champ .bouton.principal {
     flex: 1 0 100%;
   }
@@ -459,7 +468,7 @@ textarea {
   border-radius: 99px;
   background: var(--bon);
   color: var(--fond);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
 }
 .choix-mois {
   display: flex;
@@ -539,7 +548,7 @@ textarea {
     transform: translateY(10px);
   }
 }
-@media (max-width: 680px) {
+@media (max-width: 42.5em) {
   .ligne-partie {
     grid-template-columns: 4.6rem minmax(0, 1fr) auto;
   }
@@ -704,9 +713,11 @@ textarea {
 }
 .plateau-et-barre {
   display: grid;
-  grid-template-columns: 30px minmax(0, 1fr);
-  gap: 18px;
-  padding: 9px 9px 9px 0;
+  --marge-coord: 1.625rem;
+  --taille-coord: 1rem;
+  grid-template-columns: 2.75rem minmax(0, 1fr);
+  gap: calc(var(--marge-coord) + 10px);
+  padding: 9px 9px var(--marge-coord) 0;
 }
 .cadre-plateau {
   position: relative;
@@ -720,8 +731,17 @@ textarea {
   width: 100%;
   height: 100%;
 }
+/* Le cadre en bois porte les chiffres et les lettres, comme sur un vrai plateau : aucune pièce ni couleur ne passe dessus. */
 cg-container {
-  box-shadow: 0 0 0 8px var(--cadre), 0 0 0 9px var(--cadre-filet);
+  isolation: isolate;
+}
+cg-container::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -8px -8px calc(-1 * var(--marge-coord)) calc(-1 * var(--marge-coord));
+  border: 1px solid var(--cadre-filet);
+  background: var(--cadre);
 }
 cg-board {
   background: conic-gradient(var(--case-foncee) 25%, var(--case-claire) 0 50%, var(--case-foncee) 0 75%, var(--case-claire) 0)
@@ -743,36 +763,46 @@ cg-board square.last-move {
 cg-board square.check {
   background: radial-gradient(circle, color-mix(in oklch, var(--grosse) 85%, transparent) 20%, transparent 72%);
 }
+/* Le dernier coup se voit aussi par un trait : sur une case claire, la couleur seule ne se distingue presque pas. */
+cg-board square.last-move {
+  box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--coord) 80%, transparent);
+}
+/* Un bord clair autour des flèches, pour les voir sur les cases foncées. */
 .cg-wrap .cg-shapes {
-  opacity: 0.85;
+  opacity: 1;
+  filter: drop-shadow(0 0 0.7px var(--halo)) drop-shadow(0 0 0.7px var(--halo)) drop-shadow(0 0 0.7px var(--halo));
+}
+/* La réponse de l'adversaire est en pointillé : sans voir le rouge et le vert, on ne la confond pas avec le bon coup. */
+.cg-shapes line[stroke='#a8261c'] {
+  stroke-dasharray: 0.2 0.12;
+  stroke-linecap: butt;
 }
 .cg-wrap coords {
-  color: var(--coord);
-  font: 600 10px/1 var(--police-texte);
-  opacity: 0.85;
+  color: var(--texte);
+  font: 600 var(--taille-coord) / 1 var(--police-texte);
+  font-variant-numeric: lining-nums;
+  opacity: 1;
+  text-align: center;
   text-transform: none;
 }
 .cg-wrap coords.ranks {
   top: 0;
-  left: 3px;
-}
-.cg-wrap coords.ranks coord {
-  padding-top: 3px;
+  left: calc(-1 * var(--marge-coord));
+  width: var(--marge-coord);
+  height: 100%;
 }
 .cg-wrap coords.files {
-  bottom: 3px;
+  bottom: calc(-1 * var(--marge-coord));
   left: 0;
-  flex-flow: row;
   width: 100%;
-  height: auto;
-  text-align: right;
+  height: var(--marge-coord);
   text-transform: none;
 }
-.cg-wrap coords.files coord {
-  padding-right: 4px;
-}
-.cg-wrap coords coord {
-  flex: 1 1 auto;
+.cg-wrap coords:is(.ranks, .files) coord {
+  flex: 1 1 0;
+  display: grid;
+  place-items: center;
+  transform: none;
 }
 .barre-eval {
   position: relative;
@@ -807,10 +837,9 @@ cg-board square.check {
   inset-inline: 0;
   bottom: 4px;
   color: var(--part-noirs);
-  font: 600 0.6875rem/1 var(--police-texte);
+  font: 600 0.875rem/1 var(--police-texte);
   font-variant-numeric: tabular-nums;
   text-align: center;
-  letter-spacing: -0.03em;
 }
 .valeur.sur-reste {
   bottom: calc(var(--reste, 12%) + 2px);
@@ -963,46 +992,110 @@ cg-board square.selected {
 }
 .graphique {
   display: grid;
-  gap: 8px;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 16px 10px;
 }
 .graphique figcaption {
+  grid-column: 1 / -1;
   color: var(--texte-doux);
-  font-size: 0.925rem;
+}
+.echelle {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  margin-block: -0.6em;
+  color: var(--texte-doux);
+  font-size: 0.875rem;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.zone-graphique {
+  position: relative;
+  height: 150px;
 }
 .cadre-graphique {
-  position: relative;
-  height: 110px;
-  overflow: hidden;
-  overflow: clip;
-  overflow-clip-margin: 8px;
+  position: absolute;
+  inset: 0;
   border: 1px solid var(--trait);
   border-radius: var(--rayon-petit);
   background: var(--surface);
   cursor: pointer;
   touch-action: pan-y;
+  transition: border-color 150ms;
 }
-.cadre-graphique svg {
+.calque {
+  position: absolute;
+  inset: -12px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.plan {
+  position: absolute;
+  inset: 12px;
+}
+/* Une lueur douce suit le coup visé. */
+.cadre-graphique::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(circle 110px at var(--vx, 0) var(--vy, 0), color-mix(in oklch, var(--accent) 24%, transparent), transparent);
+  opacity: 0;
+  transition: opacity 200ms;
+}
+.survol .cadre-graphique {
+  border-color: var(--trait-champ);
+}
+.survol .cadre-graphique::before {
+  opacity: 1;
+}
+.cadre-graphique svg.toute,
+.cadre-graphique svg.jouee {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  overflow: visible;
+}
+/* Ce qui est déjà joué est plein, le reste est pâle. Au survol, la partie pleine va jusqu'à la souris. */
+.toute {
+  opacity: 0.6;
+}
+.jouee {
+  clip-path: inset(-8px calc(100% - var(--x, 0%)) 0 -8px);
+  transition: clip-path 200ms ease-out;
+}
+.au-debut .jouee {
+  clip-path: inset(-8px -8px 0 -8px);
+}
+.survol .jouee {
+  clip-path: inset(-8px calc(100% - var(--vx)) 0 -8px);
+  transition-duration: 90ms;
 }
 .aire {
-  fill: color-mix(in srgb, var(--accent) 16%, transparent);
+  fill: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.jouee .aire {
+  fill: color-mix(in srgb, var(--accent) 20%, transparent);
 }
 .courbe {
   fill: none;
   stroke: var(--accent);
   stroke-width: 2;
+  stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
+}
+.jouee .courbe {
+  stroke-width: 3;
 }
 .milieu {
-  stroke: var(--trait-champ);
-  stroke-width: 1;
-  stroke-dasharray: 3 3;
-  vector-effect: non-scaling-stroke;
+  position: absolute;
+  inset: 50% 0 auto;
+  border-top: 1px dashed var(--trait-champ);
 }
 .curseur,
+.visee,
 .point {
   position: absolute;
   inset: 0;
@@ -1010,37 +1103,111 @@ cg-board square.selected {
   transition: transform 200ms ease-out;
 }
 .curseur {
-  transform: translateX(var(--x));
+  transform: translateX(var(--x, 0%));
 }
 .point {
-  transform: translate(var(--x), var(--y));
+  transform: translate(var(--x, 0%), var(--y, 50%));
 }
 .curseur::before,
-.point::before {
+.visee::before,
+.point::before,
+.point::after {
   content: '';
   position: absolute;
   left: 0;
-  background: var(--texte);
 }
 .curseur::before {
   inset-block: 0;
   width: 2px;
   margin-left: -1px;
+  background: var(--texte);
 }
-.point::before {
+.point::before,
+.point::after {
   top: 0;
-  width: 12px;
-  height: 12px;
-  margin: -6px;
-  border: 2px solid var(--surface);
+  width: 14px;
+  height: 14px;
+  margin: -7px;
   border-radius: 50%;
 }
+.point::before {
+  border: 2px solid var(--surface);
+  background: var(--texte);
+}
+.point::after {
+  border: 2px solid var(--texte);
+  opacity: 0;
+}
+.point.pose::after {
+  animation: onde 420ms ease-out;
+}
+@keyframes onde {
+  from {
+    opacity: 0.9;
+  }
+  to {
+    opacity: 0;
+    transform: scale(3);
+  }
+}
+.visee {
+  transform: translateX(var(--vx, 0%));
+  opacity: 0;
+  transition: transform 90ms ease-out;
+}
+.visee::before {
+  inset-block: 0;
+  border-left: 2px dashed var(--accent);
+  margin-left: -1px;
+}
+.survol .visee {
+  opacity: 1;
+}
 /* Le doigt ou la souris mène : rien ne doit traîner derrière. */
-.cadre-graphique.glisse :is(.curseur, .point) {
+.cadre-graphique.glisse :is(.curseur, .point, .visee, .jouee) {
   transition: none;
 }
+.bulle {
+  position: absolute;
+  z-index: 6;
+  bottom: calc(100% + 8px);
+  left: 0;
+  display: grid;
+  gap: 2px;
+  width: max-content;
+  max-width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--trait-champ);
+  border-radius: var(--rayon-petit);
+  background: var(--surface-2);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.45);
+  pointer-events: none;
+  transform: translateX(var(--bx, 0));
+  transition: transform 90ms ease-out;
+  animation: monter 120ms ease-out;
+}
+@keyframes monter {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+.bulle > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+}
+.bulle .pastille {
+  align-self: center;
+  margin-right: -4px;
+}
+.bulle-chances strong {
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
 /* À la fin de l'analyse, la courbe se dessine une fois, et chaque repère arrive quand elle passe. */
-.cadre-graphique.dessin svg {
+.cadre-graphique.dessin :is(.toute, .jouee) {
   animation: dessiner 800ms ease-in-out;
 }
 .cadre-graphique.dessin .repere {
@@ -1062,17 +1229,33 @@ cg-board square.selected {
 }
 .repere {
   position: absolute;
-  width: 10px;
-  height: 10px;
-  margin: -5px;
-  border: 2px solid var(--surface);
-  border-radius: 50%;
-  background: var(--niveau);
-}
-.repere.niveau-grosse {
   width: 14px;
   height: 14px;
   margin: -7px;
+  pointer-events: none;
+  transition: transform 150ms ease-out;
+}
+.repere.niveau-grosse {
+  width: 18px;
+  height: 18px;
+  margin: -10px -9px -8px;
+}
+.repere svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.repere path {
+  fill: var(--niveau);
+  stroke: var(--surface);
+  stroke-width: 3;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+.repere.vise {
+  z-index: 1;
+  transform: scale(1.45);
 }
 .bilan {
   display: grid;
@@ -1110,7 +1293,7 @@ cg-board square.selected {
   background: none;
   font-weight: 600;
   font-size: 0.95rem;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .comptes-bilan > div {
   display: flex;
@@ -1142,6 +1325,7 @@ cg-board square.selected {
   padding: 6px 0;
 }
 .notes th[scope='row'] {
+  overflow-wrap: anywhere;
   font-weight: 400;
   text-align: left;
 }
@@ -1211,7 +1395,7 @@ cg-board square.selected {
   color: inherit;
 }
 
-@media (max-width: 1080px) {
+@media (max-width: 67.5em) {
   .revue {
     grid-template-columns: minmax(0, 1.2fr) minmax(250px, 1fr);
   }
@@ -1219,19 +1403,19 @@ cg-board square.selected {
     grid-column: 1 / -1;
   }
 }
-@media (min-width: 681px) and (max-width: 1080px) {
+@media (min-width: 42.5625em) and (max-width: 67.5em) {
   .colonne-details .coups {
     columns: 2;
     max-height: none;
   }
 }
 /* Téléphone : le plateau reste en haut, les commandes restent en bas, et l'explication passe entre les deux. */
-@media (max-width: 680px) {
+@media (max-width: 42.5em) {
   body:has(.revue) .entete {
     display: none;
   }
   .revue {
-    --cote: min(100%, max(260px, 100svh - 290px));
+    --cote: min(100%, max(260px, 100svh - 18.125rem));
     display: flex;
     flex-direction: column;
     align-items: stretch;
@@ -1256,15 +1440,17 @@ cg-board square.selected {
     display: none;
   }
   .plateau-et-barre {
+    --marge-coord: 1.25rem;
+    --taille-coord: 0.875rem;
     grid-template-columns: minmax(0, 1fr);
     gap: 13px;
     width: var(--cote);
     margin-inline: auto;
-    padding: 6px 8px 8px;
+    padding: 6px 8px var(--marge-coord) var(--marge-coord);
   }
   .barre-eval {
-    height: 18px;
-    margin-inline: -8px;
+    height: 1.5rem;
+    margin-inline: calc(-1 * var(--marge-coord)) -8px;
   }
   .part-suivi {
     transform: scaleX(var(--part, 0.5));
@@ -1273,10 +1459,25 @@ cg-board square.selected {
   .valeur,
   .valeur.sur-reste {
     inset: 0 auto 0 6px;
-    line-height: 16px;
+    line-height: calc(1.5rem - 2px);
   }
   .valeur.sur-reste {
     left: calc(12% + 6px);
+  }
+  /* Sous le doigt, la bulle tient sur une ligne : le plateau reste visible pendant qu'on glisse. */
+  .bulle {
+    bottom: calc(100% + 4px);
+    grid-auto-flow: column;
+    align-items: center;
+    gap: 12px;
+    padding: 4px 12px;
+  }
+  .bulle .niveau > :last-child,
+  .bulle-chances span {
+    display: none;
+  }
+  .bulle-chances strong {
+    font-size: 1rem;
   }
   .carte-coup {
     min-height: 0;
@@ -1313,6 +1514,13 @@ cg-board square.selected {
     min-height: 48px;
     padding-inline: 12px;
   }
+  #source {
+    flex-basis: 100%;
+    padding-top: 8px;
+  }
+  .pied :is(.langue, .lien-pied) {
+    padding: 0;
+  }
   .titre-liste {
     width: 100%;
     justify-content: space-between;
@@ -1332,16 +1540,16 @@ cg-board square.selected {
     min-height: 44px;
   }
 }
-@media (max-width: 359px) {
+@media (max-width: 22.4375em) {
   .commandes-bas .bouton {
     padding-inline: 8px;
     font-size: 0.925rem;
   }
 }
-@media (max-width: 680px) and (min-height: 540px) {
+@media (max-width: 42.5em) and (min-height: 540px) {
   /* Ce qui reçoit le focus ne doit pas finir caché sous le plateau ou sous les commandes. */
   html:has(.revue) {
-    scroll-padding: calc(min(100vw - 32px, max(260px, 100svh - 290px)) + 40px) 0 76px;
+    scroll-padding: calc(min(100vw - 32px, max(260px, 100svh - 18.125rem)) + 40px) 0 76px;
   }
   .colonne-plateau {
     position: sticky;
@@ -1349,13 +1557,32 @@ cg-board square.selected {
     z-index: 4;
   }
 }
-@media (min-width: 681px) {
+@media (min-width: 42.5625em) {
   .cadre-plateau {
     max-width: calc(100dvh - 230px);
     min-width: 280px;
   }
 }
 
+/* Contraste élevé de Windows : le système enlève les fonds. Le plateau, la barre et le graphique gardent les leurs, sinon ils ne veulent plus rien dire. */
+@media (forced-colors: active) {
+  cg-container,
+  .barre-eval,
+  .zone-graphique,
+  .jeton,
+  .pastille,
+  .marque img {
+    forced-color-adjust: none;
+  }
+  .marque img {
+    background: var(--fond);
+  }
+  .bascule button[aria-pressed='true'],
+  .coup[aria-current='true'] {
+    outline: 3px solid Highlight;
+    outline-offset: -3px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

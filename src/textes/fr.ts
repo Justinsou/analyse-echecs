@@ -15,6 +15,7 @@ const NOMS: Record<PieceSymbol, [string, string]> = {
 const LETTRES: Record<string, string> = { K: 'R', Q: 'D', R: 'T', B: 'F', N: 'C' };
 const le = (p: PieceSymbol) => `${NOMS[p][1]} ${NOMS[p][0]}`;
 const du = (p: PieceSymbol) => (NOMS[p][1] === 'la' ? `de la ${NOMS[p][0]}` : `du ${NOMS[p][0]}`);
+const placer = (p: [PieceSymbol, string][]) => p.map(([piece, s]) => `${NOMS[piece][0]} ${s}`).join(', ');
 const nommer = (c: Cible) => `${le(c.piece)} en ${c.case}`;
 const camp = (c: Couleur): string => (c === 'white' ? 'les Blancs' : 'les Noirs');
 /** « tu perds » ou « les Noirs perdent ». */
@@ -75,7 +76,9 @@ export const fr = {
   allerAuContenu: 'Aller au contenu',
   logo: 'Analyse de parties, accueil',
   pied: {
-    source: "Les parties viennent de l'API publique de chess.com. Ce site n'est pas affilié à chess.com ni à Lichess. Analyse par ",
+    source: "Parties de l'API publique de chess.com. Site non affilié à chess.com ni à Lichess.",
+    credits: 'Crédits et licences',
+    analyse: 'Analyse par ',
     plateau: ', plateau et pièces de ',
     themes: '. Les thèmes tactiques sont reconnus avec du code de ',
     photo: '. Photo de ',
@@ -226,6 +229,11 @@ export const fr = {
     lignePrecision: 'Précision',
     precisionVide: 'Aucune',
     courbe: (qui: Sujet) => `${qui === 'tu' ? 'Tes chances de gagner' : `Les chances de gagner des ${qui === 'white' ? 'Blancs' : 'Noirs'}`} pendant la partie`,
+    /** Points gagnés ou perdus par rapport au coup d'avant. */
+    ecart: (n: number) => `${Math.abs(n)} ${Math.abs(n) > 1 ? 'points' : 'point'} ${n < 0 ? 'de moins' : 'de plus'}`,
+    /** Pour les lecteurs d'écran : où sont les pièces. */
+    pieces: (blancs: [PieceSymbol, string][], noirs: [PieceSymbol, string][]) =>
+      `Position. Blancs : ${placer(blancs)}. Noirs : ${placer(noirs)}.`,
     avancement: "Avancement de l'analyse",
     preparation: "Préparation de l'analyse",
     enCours: (pour100: number, reste: string) => `Analyse en cours, ${pour100} %${reste}`,

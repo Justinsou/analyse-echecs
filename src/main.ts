@@ -481,8 +481,10 @@ function habiller(): void {
   }
   const lien = (texte: string, href: string) => h('a', { href }, texte);
   const p = t.pied;
+  document.getElementById('source')!.textContent = p.source;
+  document.getElementById('voir-credits')!.textContent = p.credits;
   document.getElementById('credits')!.replaceChildren(
-    p.source,
+    p.analyse,
     lien('Stockfish.js', 'https://github.com/nmrugg/stockfish.js'),
     p.plateau,
     lien('Chessground', 'https://github.com/lichess-org/chessground'),
@@ -504,6 +506,13 @@ function suivreAdresse(): void {
 }
 
 document.getElementById('marque')!.addEventListener('click', retourAccueil);
+document.getElementById('voir-credits')!.addEventListener('click', (e) => {
+  const credits = document.getElementById('credits')!;
+  credits.hidden = !credits.hidden;
+  (e.currentTarget as HTMLElement).setAttribute('aria-expanded', String(!credits.hidden));
+  // Tout en bas de la page, le texte s'ouvrirait hors de l'écran.
+  if (!credits.hidden) credits.scrollIntoView({ block: 'nearest' });
+});
 addEventListener('popstate', suivreAdresse);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') actualiserEnDouce?.();

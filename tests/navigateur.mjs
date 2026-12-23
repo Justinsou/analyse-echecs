@@ -167,6 +167,10 @@ const essais = {
     const titre = await page.locator('.carte-coup h2').boundingBox();
     const plateau = await page.locator('.cadre-plateau').boundingBox();
     assert.ok(titre.y >= plateau.y + plateau.height && titre.y < 740 - 80, 'la note du coup est visible après Avancer');
+    // Le curseur du graphique au bout de la partie ne doit pas élargir la page.
+    await page.locator('.cadre-graphique').press('End');
+    assert.equal(await page.locator('.cadre-graphique').getAttribute('aria-valuenow'), await page.locator('.cadre-graphique').getAttribute('aria-valuemax'));
+    assert.equal(await debordement(page), 0);
     // Un coup touché dans la liste montre son texte, et la liste reste à la bonne place.
     const touche = page.locator('.coups .coup').nth(24);
     await touche.scrollIntoViewIfNeeded();

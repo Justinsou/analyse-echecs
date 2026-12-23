@@ -8,6 +8,7 @@ import type { Bascule, Cible, CoupADire, Fait, Sujet } from './types.ts';
 const NAMES: Record<PieceSymbol, string> = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' };
 const the = (p: PieceSymbol) => `the ${NAMES[p]}`;
 const at = (c: Cible) => `${the(c.piece)} on ${c.case}`;
+const place = (p: [PieceSymbol, string][]) => p.map(([piece, s]) => `${NAMES[piece]} ${s}`).join(', ');
 const side = (c: Couleur) => (c === 'white' ? 'White' : 'Black');
 /** « you lose » or « White loses ». */
 const v = (who: Sujet, you: string, it: string) => (who === 'tu' ? `you ${you}` : `${side(who)} ${it}`);
@@ -102,7 +103,9 @@ export const en: Textes = {
   allerAuContenu: 'Skip to content',
   logo: 'Game analysis, home',
   pied: {
-    source: "Games come from chess.com's public API. This site is not affiliated with chess.com or Lichess. Analysis by ",
+    source: "Games from chess.com's public API. Not affiliated with chess.com or Lichess.",
+    credits: 'Credits and licences',
+    analyse: 'Analysis by ',
     plateau: ', board and pieces from ',
     themes: '. Tactical themes are recognized with code from ',
     photo: '. Photo by ',
@@ -251,6 +254,8 @@ export const en: Textes = {
     lignePrecision: 'Accuracy',
     precisionVide: 'None',
     courbe: (who) => `${chances(who)} during the game`,
+    ecart: (n) => `${plural(Math.abs(n), 'point')} ${n < 0 ? 'less' : 'more'}`,
+    pieces: (white, black) => `Position. White: ${place(white)}. Black: ${place(black)}.`,
     avancement: 'Analysis progress',
     preparation: 'Getting the analysis ready',
     enCours: (p, left) => `Analyzing, ${p}%${left}`,

@@ -87,6 +87,8 @@ export function ecranRevue(options: OptionsRevue): Revue {
   const joueurHaut = h('p', { class: 'joueur' });
   const joueurBas = h('p', { class: 'joueur' });
   const annonce = h('p', { class: 'cache', 'aria-live': 'polite' });
+  /** La position en mots, pour qui ne voit pas le plateau. Elle se lit quand on y va, sans être annoncée à chaque coup. */
+  const enMots = h('p', { class: 'cache' });
 
   const bouton = (texte: string, action: () => void, classe = '') =>
     h('button', { type: 'button', class: `bouton ${classe}`, onclick: action }, texte);
@@ -147,6 +149,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
       { class: 'colonne-plateau' },
       joueurHaut,
       h('div', { class: 'plateau-et-barre' }, barre, h('div', { class: 'cadre-plateau' }, boite, jeton)),
+      enMots,
       joueurBas,
       h('div', { class: 'navigation' }, debut, avant, apres, fin),
       annonce,
@@ -190,7 +193,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
   }
   /** Au téléphone, place le texte du coup juste sous le plateau quand il n'est pas visible au complet. */
   function montrerCarte(): void {
-    if (!matchMedia('(max-width: 680px)').matches) return;
+    if (!matchMedia('(max-width: 42.5em)').matches) return;
     const c = carte.getBoundingClientRect();
     const sousPlateau = element.querySelector('.colonne-plateau')!.getBoundingClientRect().bottom;
     const bas = element.querySelector('.commandes-bas')!.getBoundingClientRect().top;
@@ -254,6 +257,14 @@ export function ecranRevue(options: OptionsRevue): Revue {
   }
 
   // ---------- affichage ----------
+  const RANGS = 'kqrbnp';
+  function decrire(fen: string): string {
+    const toutes = new Chess(fen, { skipValidation: true }).board().flat().filter((p) => p !== null);
+    const [blancs, noirs] = (['w', 'b'] as const).map((c) =>
+      toutes.filter((p) => p.color === c).sort((a, b) => RANGS.indexOf(a.type) - RANGS.indexOf(b.type)).map((p): [typeof p.type, string] => [p.type, p.square]),
+    );
+    return t.pieces(blancs, noirs);
+  }
   function fenDe(n: number): string {
     return n === 0 ? partie.fenDepart : partie.coups[n - 1].fen;
   }
@@ -302,6 +313,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
     // Les pièces glissent d'un coup au suivant. Sur un grand saut, elles bougeraient toutes à la fois.
     plateau.set({ animation: { enabled: mouvement && (!!suite || !!essai || Math.abs(demiCoup - affiche) <= 1) } });
     affiche = demiCoup;
+    enMots.textContent = decrire(fen);
     plateau.set({
       fen,
       lastMove: dernier ? cases(dernier) : undefined,
@@ -684,7 +696,10 @@ export function ecranRevue(options: OptionsRevue): Revue {
     drawable: { enabled: false, visible: true, brushes: { meilleur: pinceau('meilleur', couleur('--fleche'), 12), reponse: pinceau('reponse', couleur('--fleche-reponse'), 7) } as never },
   });
   document.addEventListener('keydown', surTouche);
-  const taille = new ResizeObserver(() => plateau.redrawAll());
+  const taille = new ResizeObserver(() => {
+    // Quand on quitte l'écran, la boîte tombe à zéro : les flèches n'auraient plus de place.
+    if (boite.clientWidth) plateau.redrawAll();
+  });
   taille.observe(boite);
 
   let depart = 0;

@@ -44,6 +44,13 @@ CHROMIUM=/chemin/vers/chromium npm run test:navigateur
 
 Les couleurs, les polices et les rayons sont dans `src/styles/jetons.css`. Le reste du CSS utilise seulement ces jetons.
 
+## Accessibilité
+
+* Les chiffres et les lettres sont sur le cadre du plateau, jamais sous une pièce.
+* Une couleur ne porte jamais seule une information : les notes ont une forme, les erreurs du graphique aussi, et la flèche de la réponse est en pointillé.
+* Le graphique est un curseur (`role="slider"`) : il se lit et se déplace au clavier. La position du plateau est écrite en mots pour les lecteurs d'écran.
+* Les paliers de mise en page sont en `em`, pour suivre la taille de texte choisie dans le navigateur.
+
 ## Mise en ligne
 
 Chaque envoi sur `main` lance les tests, construit le site et le met sur GitHub Pages (`.github/workflows/site.yml`). Le lien vers le code source, demandé par la licence GPL, est ajouté au pied de page à ce moment.
