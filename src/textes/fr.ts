@@ -36,6 +36,8 @@ const formatJour = new Intl.DateTimeFormat('fr-CA', { day: 'numeric', month: 'lo
 const formatMoment = new Intl.DateTimeFormat('fr-CA', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 const formatDate = new Intl.DateTimeFormat('fr-CA', { day: 'numeric', month: 'long', year: 'numeric' });
 const formatHeure = new Intl.DateTimeFormat('fr-CA', { hour: 'numeric', minute: '2-digit' });
+/** « 1er décembre », pas « 1 décembre ». */
+const premier = (t: string) => t.replace(/^1 /, '1er ');
 /** « 16 h 12 » ne se coupe pas au bout d'une ligne. */
 const lier = (t: string) => t.replace(/(\d) h (\d)/, '$1\u00a0h\u00a0$2');
 
@@ -74,6 +76,7 @@ const OUVERTURES: Record<string, string> = {
   'Kings Pawn Opening': 'Ouverture du pion roi',
   'Latvian Gambit': 'Gambit letton',
   'London System': 'Système de Londres',
+  'Mieses Opening': 'Ouverture Mieses',
   'Modern Defense': 'Défense moderne',
   'Nimzo Indian Defense': 'Défense nimzo-indienne',
   'Nimzowitsch Defense': 'Défense Nimzowitsch',
@@ -92,6 +95,7 @@ const OUVERTURES: Record<string, string> = {
   'Queens Pawn Opening': 'Ouverture du pion dame',
   'Reti Opening': 'Ouverture Réti',
   'Ruy Lopez Opening': 'Partie espagnole',
+  'Saragossa Opening': 'Ouverture Saragosse',
   'Scandinavian Defense': 'Défense scandinave',
   'Scotch Game': 'Partie écossaise',
   'Semi Slav Defense': 'Défense semi-slave',
@@ -100,9 +104,17 @@ const OUVERTURES: Record<string, string> = {
   'Tarrasch Defense': 'Défense Tarrasch',
   'Three Knights Opening': 'Ouverture des trois cavaliers',
   'Trompowsky Attack': 'Attaque Trompowsky',
+  'Van Geet Opening': 'Ouverture Van Geet',
   'Van t Kruijs Opening': "Ouverture Van 't Kruijs",
   'Vienna Game': 'Partie viennoise',
 };
+/** « Danish Gambit Declined » : le nom connu, puis « refusé ». */
+function nomOuverture(nom: string): string {
+  const [, base, suite] = nom.match(/^(.*) (Accepted|Declined)$/) ?? [];
+  const fr = OUVERTURES[nom] ?? (base && OUVERTURES[base]);
+  if (!fr || OUVERTURES[nom]) return fr ?? nom;
+  return `${fr} ${suite === 'Accepted' ? 'accepté' : 'refusé'}${/^(Défense|Partie|Ouverture|Attaque)/.test(fr) ? 'e' : ''}`;
+}
 
 /** Du matériel, sans le nommer. */
 const MATERIEL = 'du matériel';
@@ -169,8 +181,8 @@ export const fr = {
   notation: (san: string) => san.replace(/^[KQRBN]|(?<==)[QRBN]/g, (l) => LETTRES[l]),
   pour100: (n: number) => `${pourcent.format(n)}\u00a0%`,
   mois: (t: Date) => formatMois.format(t),
-  jour: (t: number) => formatJour.format(t),
-  moment: (t: number) => lier(formatMoment.format(t)),
+  jour: (t: number) => premier(formatJour.format(t)),
+  moment: (t: number) => premier(lier(formatMoment.format(t))),
   heure: (t: number) => lier(formatHeure.format(t)),
 
   blancs: 'Blancs',
@@ -252,13 +264,14 @@ export const fr = {
     au: 'Au',
     datesInversees: 'La date de fin est avant la date de début.',
     lecture: (n: number) => `Lecture de tes parties. ${pluriel(n, 'partie')} pour l'instant.`,
-    portee: (n: number, premier: number, dernier: number) => {
-      const [de, a] = [formatDate.format(premier), formatDate.format(dernier)];
+    portee: (n: number, debut: number, fin: number) => {
+      const [de, a] = [debut, fin].map((t) => premier(formatDate.format(t)));
       return `${pluriel(n, 'partie finie', 'parties finies')}, ${de === a ? `le ${de}` : `du ${de} au ${a}`}.`;
     },
     mode: 'Tout est compté dans tes parties, rien n\'est estimé. Appuie sur une ligne pour voir les parties.',
     coupee: 'Le bilan s\'arrête aux 500 parties les plus récentes. Pour voir les autres, choisis des dates plus courtes.',
     moisLimites: 'Le site a cherché dans tes 24 derniers mois de jeu.',
+    sansVariantes: 'Les parties de variante (Chess960 et autres) ne sont pas comptées.',
     peu: (n: number) => `${pluriel(n, 'partie')}, ce n'est pas assez pour conclure. Ces chiffres disent seulement ce qui est arrivé.`,
     vide: 'Aucune partie finie pour ces choix. Essaie une autre période.',
     resultats: 'Tes résultats',
@@ -302,7 +315,7 @@ export const fr = {
     uneOuverture: 'Afficher une autre ouverture',
     aucuneCouleur: 'Aucune partie de cette couleur.',
     plus: (n: number) => `Afficher plus de parties (${n} de plus)`,
-    ouverture: (nom: string) => OUVERTURES[nom] ?? nom,
+    ouverture: nomOuverture,
   },
   raisons: {
     checkmated: 'par mat',

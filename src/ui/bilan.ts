@@ -238,7 +238,7 @@ export function ecranBilan(options: OptionsBilan): Bilan {
     etat.replaceChildren(
       h('p', { class: 'portee' }, t.portee(parties.length, parties.at(-1)!.fin, parties[0].fin)),
       ...(parties.length < ASSEZ ? [h('p', {}, t.peu(parties.length))] : []),
-      aide([t.mode, l.coupee && t.coupee, l.moisLimites && t.moisLimites].filter(Boolean).join(' ')),
+      aide([t.mode, l.variantes && t.sansVariantes, l.coupee && t.coupee, l.moisLimites && t.moisLimites].filter(Boolean).join(' ')),
     );
     portee = { du: parties.at(-1)!.fin, au: parties[0].fin };
     const r = relever(parties);

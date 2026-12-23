@@ -49,12 +49,14 @@ export interface Lecture {
   coupee: boolean;
   /** Des mois plus anciens n'ont pas été lus. */
   moisLimites: boolean;
+  /** Au moins un mois lu contient des variantes, laissées de côté. */
+  variantes: boolean;
 }
 
 /** Lit les parties de la période, un mois à la fois, du plus récent au plus ancien. */
 export async function lirePeriode(tous: Mois[], filtre: Filtre, maintenant: number, lire: (m: Mois) => Promise<PartiesDuMois>): Promise<Lecture> {
   const { debut, fin } = bornes(filtre, maintenant);
-  const l: Lecture = { parties: [], mois: new Map(), classements: [], coupee: false, moisLimites: false };
+  const l: Lecture = { parties: [], mois: new Map(), classements: [], coupee: false, moisLimites: false, variantes: false };
   let lus = 0;
   for (const m of tous) {
     // Les mois de chess.com ne suivent pas le fuseau de l'appareil : on garde un jour de marge de chaque côté.
@@ -69,6 +71,7 @@ export async function lirePeriode(tous: Mois[], filtre: Filtre, maintenant: numb
     const contenu = await lire(m);
     lus++;
     l.classements.push(...contenu.classements);
+    if (contenu.variantes) l.variantes = true;
     for (const p of contenu.parties) {
       if (p.fin < debut || p.fin >= fin || (filtre.genre !== 'toutes' && p.classee !== (filtre.genre === 'classees'))) continue;
       if (l.parties.length === MAXIMUM) {

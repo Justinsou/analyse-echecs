@@ -213,6 +213,7 @@ export const en: Textes = {
     mode: 'Everything is counted from your games, nothing is estimated. Press a line to see the games.',
     coupee: 'The summary stops at the 500 most recent games. To see the others, pick shorter dates.',
     moisLimites: 'The site looked through your last 24 months of play.',
+    sansVariantes: "Variant games (Chess960 and others) aren't counted.",
     peu: (n) => `${plural(n, 'game')} ${n === 1 ? "isn't" : "aren't"} enough to draw a conclusion. These numbers only say what happened.`,
     vide: 'No finished games for these choices. Try another period.',
     resultats: 'Your results',

@@ -4,6 +4,7 @@ import { lireFaits, suitesDeMat } from '../src/lib/faits.ts';
 import { ouvertureDe } from '../src/lib/ouvertures.ts';
 import { lireSuite } from '../src/lib/partie.ts';
 import { bornes, lirePeriode, MAXIMUM, relever, releverMats, releverTemps, type Filtre } from '../src/lib/releve.ts';
+import { fr } from '../src/textes/fr.ts';
 
 const eco = (nom: string) => `[ECOUrl "https://www.chess.com/openings/${nom}"]`;
 let numero = 0;
@@ -94,5 +95,20 @@ describe('mats', () => {
     const coups = suitesDeMat(fen, 1).map(([c]) => c);
     expect(coups).toContain('e1g1');
     for (const c of coups) expect(lireSuite(fen, [c])[0].san).toMatch(/#$/);
+  });
+});
+
+describe('textes du bilan', () => {
+  it('écrit « 1er », et garde les autres jours', () => {
+    const le = (j: number) => new Date(2026, 11, j, 12).getTime();
+    expect(fr.jour(le(1))).toBe('1er décembre');
+    expect(fr.jour(le(11))).toBe('11 décembre');
+    expect(fr.moment(le(1))).toMatch(/^1er décembre à/);
+    expect(fr.bilan.portee(11, le(1), le(21))).toBe('11 parties finies, du 1er décembre 2026 au 21 décembre 2026.');
+  });
+  it('nomme les ouvertures acceptées et refusées, et garde un nom inconnu', () => {
+    expect(['Danish Gambit Declined', 'Center Game Accepted', 'Nimzowitsch Defense Declined', 'Queens Gambit Accepted', 'Old Benoni Defense'].map(fr.bilan.ouverture)).toEqual([
+      'Gambit danois refusé', 'Partie du centre acceptée', 'Défense Nimzowitsch refusée', 'Gambit de la dame accepté', 'Old Benoni Defense',
+    ]);
   });
 });
