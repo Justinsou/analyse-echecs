@@ -445,6 +445,7 @@ export const fr = {
     apres: (coup: string) => `Après ${coup}`,
     suite: 'La suite calculée par Stockfish. Avance pour la voir coup par coup.',
     revenir: 'Revenir à la partie',
+    revenirExercice: "Revenir à l'exercice",
     // Le bilan.
     depart: 'Position de départ',
     patience: 'Tu peux déjà rejouer la partie pendant que ça calcule.',

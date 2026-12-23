@@ -531,10 +531,10 @@ function allerRevue(partie: PartieLue, id: string | null, presenter: () => Prese
       proposer: proposerPour,
       evaluer: async (coups, trait) => {
         const fin = finSurEchiquier(lireSuite(partie.fenDepart, coups).at(-1)!.fen);
-        if (fin === 'mat') return { type: 'mate', gagnant: trait === 'white' ? 'black' : 'white' };
-        if (fin === 'nulle') return { type: 'cp', valeur: 0 };
+        if (fin === 'mat') return { evaluation: { type: 'mate', gagnant: trait === 'white' ? 'black' : 'white' }, suite: [] };
+        if (fin === 'nulle') return { evaluation: { type: 'cp', valeur: 0 }, suite: [] };
         if (!moteurs.length) moteurs = [ouvrirMoteur()];
-        return (await moteurs[0].evaluer(partie.fenDepart, coups, trait, PROFONDEUR)).evaluation;
+        return moteurs[0].evaluer(partie.fenDepart, coups, trait, PROFONDEUR);
       },
     });
     afficher(revue.element, presentation.titre, !!place);

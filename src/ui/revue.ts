@@ -8,6 +8,7 @@ import { chances, classer, type Couleur, type Evaluation, type Note } from '../l
 import { conseiller, direCoup, direEffet, expliquerCoupDe, resumer, type Explication } from '../lib/explication.ts';
 import { suitesDeMat, type Longueur, type MatRate } from '../lib/faits.ts';
 import { adresseExercices, LIENS } from '../lib/fiches.ts';
+import type { Reponse } from '../lib/moteur.ts';
 import { lireCoupEcrit, lireSuite, type EtapeSuite, type PartieLue } from '../lib/partie.ts';
 import { trouverTournant, type Points } from '../lib/points.ts';
 import type { Proposition } from '../lib/propositions.ts';
@@ -36,7 +37,7 @@ export interface OptionsRevue {
   place?: Place;
   reessayer: () => void;
   /** Évalue la position obtenue après ces coups, pour juger un coup essayé à l'entraînement. */
-  evaluer: (coups: string[], trait: Couleur) => Promise<Evaluation>;
+  evaluer: (coups: string[], trait: Couleur) => Promise<Pick<Reponse, 'evaluation' | 'suite'>>;
   /** Les bons coups qu'on pouvait jouer à la place du demi-coup `n`. */
   proposer: { (n: number, dejaFait: true): Proposition[] | null; (n: number): Promise<Proposition[]> };
 }
@@ -48,11 +49,18 @@ export interface Place {
   mat: boolean;
 }
 
+interface MatOuvert {
+  en: Longueur;
+  suites: string[][];
+}
+
 /** Où en est la personne quand elle cherche le bon coup elle-même. */
 interface Essai {
   statut: 'cherche' | 'calcule' | 'trouve' | 'bon' | 'rate' | 'reponse';
   /** Coup essayé. */
   etape?: EtapeSuite;
+  /** Un autre bon coup que celui de Stockfish : ce coup et la suite calculée. */
+  ligne?: string[];
 }
 
 export interface Revue {
@@ -88,8 +96,12 @@ export function ecranRevue(options: OptionsRevue): Revue {
   let suite: { genre: 'bonne' | 'mauvaise'; etapes: EtapeSuite[]; index: number } | null = null;
   let essai: Essai | null = null;
   /** Un mat raté, ouvert à partir du bilan du compte : la position d'avant le coup, et toutes les façons de forcer le mat. Prouvé par les règles, sans moteur. */
-  let mat: { en: Longueur; suites: string[][] } | null = null;
+  let mat: MatOuvert | null = null;
   let enTrain = false;
+  /** L'exercice d'où vient la suite affichée, et le pas où elle a commencé : « Reculer » y ramène. */
+  let exercice: { essai: Essai; debut: number } | null = null;
+  /** L'exercice qu'on a quitté en reculant dans la partie. « Avancer » y ramène, sans montrer l'erreur jouée. */
+  let reprise: { n: number; essai: Essai; mat: MatOuvert | null; enTrain: boolean } | null = null;
   let graphique: Graphique | null = null;
   let plateau: Api;
   let plateauActif = true;
@@ -183,15 +195,62 @@ export function ecranRevue(options: OptionsRevue): Revue {
     essai = null;
     mat = null;
     enTrain = false;
+    exercice = null;
+    reprise = null;
     demiCoup = Math.max(0, Math.min(total, n));
     afficher();
   }
   function pas(sens: 1 | -1): void {
-    if (essai) aller(sens === 1 ? demiCoup : demiCoup - 1);
+    if (essai) pasExercice(essai, sens);
     else if (suite) {
+      if (exercice && suite.index + sens < exercice.debut) return revenirExercice();
       suite.index = Math.max(0, Math.min(suite.etapes.length, suite.index + sens));
       afficher();
-    } else aller(demiCoup + sens);
+    } else if (reprise && sens === 1 && demiCoup === reprise.n - 2) {
+      ({ n: demiCoup, essai, mat, enTrain } = reprise);
+      reprise = null;
+      afficher();
+    } else {
+      const garde = reprise;
+      aller(demiCoup + sens);
+      reprise = garde;
+    }
+  }
+  /** Dans un exercice, « Avancer » et « Reculer » partent de ce qui est sur le plateau. L'erreur jouée dans la partie n'y revient jamais. */
+  function pasExercice(ici: Essai, sens: 1 | -1): void {
+    if (sens === 1) return suivreLigne();
+    if (ici.etape && ici.statut !== 'rate') {
+      // Un coup est joué sur le plateau : on le reprend, et l'exercice recommence.
+      essai = { statut: 'cherche' };
+      return repondre();
+    }
+    if (demiCoup === 1) return;
+    const garde = { n: demiCoup, essai: ici, mat, enTrain };
+    aller(demiCoup - 2);
+    reprise = garde;
+  }
+  /** Les coups qui suivent la bonne réponse. Null tant qu'elle n'est pas trouvée ou montrée, et quand la partie finit là. */
+  function ligneExercice(): { coups: string[]; debut: number } | null {
+    if (!essai || !['trouve', 'bon', 'reponse'].includes(essai.statut)) return null;
+    const { etape, ligne } = essai;
+    const coups = mat ? (mat.suites.find(([premier]) => premier === etape?.uci) ?? mat.suites[0]) : (ligne ?? analyse!.positions[demiCoup - 1].suite);
+    const debut = etape ? 2 : 1;
+    return debut <= coups.length ? { coups, debut } : null;
+  }
+  function suivreLigne(): void {
+    const l = ligneExercice();
+    if (!l) return;
+    exercice = { essai: essai!, debut: l.debut };
+    suite = { genre: 'bonne', etapes: lireSuite(fenDe(demiCoup - 1), l.coups), index: l.debut };
+    essai = null;
+    afficher();
+    montrerReponse();
+  }
+  function revenirExercice(): void {
+    essai = exercice!.essai;
+    exercice = null;
+    suite = null;
+    repondre();
   }
   function erreurs(): number[] {
     if (!analyse) return [];
@@ -201,7 +260,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
     const liste = erreurs();
     const cible = sens === 1 ? liste.find((n) => n > demiCoup) : liste.filter((n) => n < demiCoup).at(-1);
     if (!cible) return;
-    if (enTrain) chercher(cible);
+    if (enTrain || reprise?.enTrain) chercher(cible);
     else aller(cible);
   }
   /** Bouton principal : l'erreur qui suit, puis le bilan quand il n'en reste plus. */
@@ -256,6 +315,8 @@ export function ecranRevue(options: OptionsRevue): Revue {
   // ---------- entraînement ----------
   function chercher(n: number): void {
     suite = null;
+    exercice = null;
+    reprise = null;
     enTrain = true;
     demiCoup = n;
     essai = { statut: 'cherche' };
@@ -278,7 +339,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
     mat = { en, suites: suitesDeMat(fenDe(n - 1), en) };
     essai = { statut: 'cherche' };
   }
-  function essayerMat({ suites }: NonNullable<typeof mat>, coup: string): void {
+  function essayerMat({ suites }: MatOuvert, coup: string): void {
     // Une promotion qui fait mat peut demander une autre pièce que la dame : on prend celle qui marche.
     const bonne = suites.find(([premier]) => premier.startsWith(coup));
     const pion = new Chess(fenDe(demiCoup - 1)).get(coup.slice(0, 2) as 'a1')?.type === 'p';
@@ -307,7 +368,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
       try {
         const e = await options.evaluer([...partie.coups.slice(0, cible - 1).map((c) => c.uci), uci], autre(couleur));
         if (essai !== enCours) return;
-        essai = { statut: classer(position.evaluation, e, couleur) ? 'rate' : 'bon', etape };
+        essai = classer(position.evaluation, e.evaluation, couleur) ? { statut: 'rate', etape } : { statut: 'bon', etape, ligne: [uci, ...e.suite] };
       } catch {
         if (essai !== enCours) return;
         essai = { statut: 'cherche' };
@@ -394,8 +455,8 @@ export function ecranRevue(options: OptionsRevue): Revue {
     const niveau = !suite && !essai && analyse && coup ? analyse.coups[demiCoup - 1].niveau : null;
     boite.dataset.niveau = niveau ?? '';
 
-    const enDebut = suite ? suite.index === 0 : demiCoup === 0;
-    const enFin = suite ? suite.index >= suite.etapes.length : !essai && demiCoup === total;
+    const enDebut = suite ? suite.index === 0 && !exercice : essai ? demiCoup === 1 && !(essai.etape && essai.statut !== 'rate') : demiCoup === 0;
+    const enFin = suite ? suite.index >= suite.etapes.length : essai ? !ligneExercice() : demiCoup === total;
     debut.disabled = !suite && demiCoup === 0;
     fin.disabled = !suite && !essai && demiCoup === total;
     avant.disabled = avantBas.disabled = enDebut;
@@ -514,7 +575,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
       h('h2', {}, genre === 'bonne' ? t.avec(san(etapes[0].san)) : t.apres(san(etapes[0].san))),
       h('p', { class: 'suite' }, ...etapes.map((e, i) => h('span', { class: i === index - 1 ? 'ici' : '' }, `${san(e.san)} `))),
       h('p', { class: 'aide' }, mat ? t.suiteMat : t.suite),
-      bouton(t.revenir, () => aller(demiCoup)),
+      exercice ? bouton(t.revenirExercice, revenirExercice) : bouton(t.revenir, () => aller(demiCoup)),
     ];
   }
 
@@ -551,7 +612,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
   }
 
   /** Un mat raté. La personne le cherche, ou le regarde. */
-  function carteMat({ en, suites }: NonNullable<typeof mat>): Node[] {
+  function carteMat({ en, suites }: MatOuvert): Node[] {
     const { statut, etape } = essai!;
     const joue = partie.coups[demiCoup - 1];
     const arreter = bouton(t.revenir, () => aller(demiCoup));
@@ -562,7 +623,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
       return [
         enTete(statut === 'trouve' ? t.oui(premier) : t.leMat),
         h('p', {}, en === 1 ? t.faitMat(premier) : t.forceMat(premier, reponse, final)),
-        h('div', { class: 'actions' }, ...(en === 2 ? [bouton(t.voirSuiteMat, () => voirMat(coups))] : []), arreter),
+        h('div', { class: 'actions' }, ...(en === 2 ? [bouton(t.voirSuiteMat, suivreLigne)] : []), arreter),
       ];
     }
     const voir = bouton(t.voirMat, () => {
@@ -575,12 +636,6 @@ export function ecranRevue(options: OptionsRevue): Revue {
       h('div', { class: 'actions' }, voir, arreter),
       saisieDuCoup(),
     ];
-  }
-  function voirMat(coups: string[]): void {
-    essai = null;
-    suite = { genre: 'bonne', etapes: lireSuite(fenDe(demiCoup - 1), coups), index: 1 };
-    afficher();
-    montrerCarte();
   }
 
   /** Pour s'entraîner sans souris ni écran tactile : on écrit le coup. Reste ouvert d'un essai à l'autre. */

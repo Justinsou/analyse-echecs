@@ -400,6 +400,85 @@ const essais = {
       essayer({}, [[1280, 800], [844, 390]], 'fr'),
     ]);
   },
+  async "entraînement : Avancer, Reculer et les flèches ne remettent jamais l'erreur jouée"() {
+    // 4. Cxe5 perd une pièce. Le bon coup est Cxd4, et le petit roque est bon aussi.
+    const partie = {
+      ...DECEMBRE.games[0], uuid: 'test-boutons', end_time: 1764700000,
+      pgn: '\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Nd4 4. Nxe5 Qg5 5. Nxf7 Qxg2 6. Rf1 Qxe4+ 7. Be2 Nf3# 0-1',
+      white: { ...DECEMBRE.games[0].white, username: 'Joueur-Test', result: 'checkmated' }, black: { ...DECEMBRE.games[0].black, username: 'Adversaire_Q', result: 'win' },
+    };
+    const parcourir = async (options, langue) => {
+      const page = await nouvelle({ ...options, locale: `${langue}-CA` });
+      page.decembre = { games: [partie] };
+      await page.goto(`${base}?joueur=joueur-test&mois=2026-12&partie=test-boutons`);
+      await analyseFinie(page);
+      const t = langue === 'fr'
+        ? { avancer: 'Avancer', reculer: 'Reculer', suivante: 'Erreur suivante', tour: "C'est à toi de jouer", non: 'Pas Cxe5', oui: 'Oui, Cxd4', aussi: 'Oui, O-O est bon aussi', avec: 'Avec Cxd4', avecRoque: 'Avec O-O', avant: '3. Fc4', reponse: 'La réponse' }
+        : { avancer: 'Next', reculer: 'Back', suivante: 'Next mistake', tour: "It's your turn", non: 'Not Nxe5', oui: 'Yes, Nxd4', aussi: 'Yes, O-O is good too', avec: 'With Nxd4', avecRoque: 'With O-O', avant: '3. Bc4', reponse: 'The answer' };
+      const titre = page.locator('.carte-coup h2');
+      const attendreTitre = (texte) => titre.filter({ hasText: new RegExp(`^${texte.replace('.', '\\.')}$`) }).waitFor({ timeout: 8000 });
+      const visible = (nom) => page.getByRole('button', { name: nom, exact: true }).filter({ visible: true }).first();
+      const presser = (nom) => (options.hasTouch ? visible(nom).tap() : visible(nom).click());
+      const jouer = async (...coup) => {
+        for (const c of coup) {
+          const b = await page.locator('cg-board').boundingBox();
+          const x = b.x + ((c.charCodeAt(0) - 96.5) * b.width) / 8;
+          const y = b.y + ((8.5 - Number(c[1])) * b.height) / 8;
+          await (options.hasTouch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+        }
+      };
+      const entrer = async () => {
+        await page.keyboard.press('Home');
+        await page.locator('.carte-coup > .actions button').last().evaluate((b) => b.click());
+        await attendreTitre(t.tour);
+      };
+      // Une fois aux boutons, une fois aux flèches du clavier.
+      for (const [avancer, reculer] of [[() => presser(t.avancer), () => presser(t.reculer)], [() => page.keyboard.press('ArrowRight'), () => page.keyboard.press('ArrowLeft')]]) {
+        await entrer();
+        assert.ok(await visible(t.avancer).isDisabled(), 'avant la réponse, « Avancer » ne donne rien');
+        await page.keyboard.press('ArrowRight');
+        await attendreTitre(t.tour);
+        await jouer('f3', 'e5');
+        await attendreTitre(t.non);
+        assert.ok(await visible(t.avancer).isDisabled());
+        await reculer();
+        await attendreTitre(t.avant);
+        await avancer();
+        await attendreTitre(t.non);
+        await jouer('f3', 'd4');
+        await attendreTitre(t.oui);
+        await avancer();
+        await attendreTitre(t.avec);
+        await avancer();
+        assert.equal(await page.locator('.suite .ici').innerText(), 'O-O ');
+        await reculer();
+        await reculer();
+        await attendreTitre(t.oui);
+        await reculer();
+        await attendreTitre(t.tour);
+        await jouer('e1', 'g1');
+        await attendreTitre(t.aussi);
+        await avancer();
+        await attendreTitre(t.avecRoque);
+        await reculer();
+        await attendreTitre(t.aussi);
+        await entrer();
+        await page.locator('.carte-coup > .actions button').first().click();
+        await attendreTitre(t.reponse);
+        await avancer();
+        await attendreTitre(t.avec);
+        // « Erreur suivante » reste dans l'exercice, même à partir de la suite.
+        const rang = await page.locator('.carte-coup').innerText();
+        await presser(t.suivante);
+        await attendreTitre(t.tour);
+        assert.match(await page.locator('.carte-coup').innerText(), /2 (sur|of) 3/);
+        assert.doesNotMatch(rang, /2 (sur|of) 3/);
+      }
+      assert.deepEqual(page.erreurs, []);
+      await page.context().close();
+    };
+    await Promise.all([parcourir({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 664 } }, 'fr'), parcourir({ viewport: { width: 1280, height: 800 } }, 'en')]);
+  },
   async 'bilan du compte : chiffres, dates, mat raté et retour'() {
     const page = await nouvelle({ viewport: { width: 390, height: 740 }, isMobile: true, hasTouch: true });
     page.octobre = OCTOBRE;

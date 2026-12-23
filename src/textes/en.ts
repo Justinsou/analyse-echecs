@@ -377,6 +377,7 @@ export const en: Textes = {
     apres: (move) => `After ${move}`,
     suite: 'The line calculated by Stockfish. Press Next to see it move by move.',
     revenir: 'Back to the game',
+    revenirExercice: 'Back to the exercise',
     depart: 'Starting position',
     patience: 'You can already replay the game while it calculates.',
     aRetenir: 'What to remember from this game',
