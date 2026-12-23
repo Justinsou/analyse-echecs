@@ -280,7 +280,7 @@ export function expliquer(demande: Demande): Explication {
   // Ce que la réponse fait sur l'échiquier : souvent, c'est toute l'explication.
   const faits = reponse && !prise ? lireFaits(joue.after, reponseUci!).filter((f) => f.quoi !== 'sort' && f.quoi !== 'roque') : [];
   const debut = reponse ? t.reponse(qui, rep, prise ? { piece: prise, case: caseDeLaPrise(reponse), vientDeJouer: reponse.to === joue.to } : null, faits) : '';
-  if (matPourMoi) return { ...fin, fiche: 'matManque', perte: !!prise, consequence: phrases(t.laissePasserMat, prise && debut) };
+  if (matPourMoi) return { ...fin, fiche: 'matManque', perte: !!prise, consequence: phrases(t.laissePasserMat(qui), prise && debut) };
 
   // Une tactique reconnue dans la suite de l'adversaire, puis dans la nôtre.
   const contre = chercherTheme(fenAvant, [uci, ...apres.suite], camp === 'w' ? 'b' : 'w');
@@ -331,7 +331,7 @@ export function expliquer(demande: Demande): Explication {
       idee?.reponse ?? debut,
       idee?.apres,
       duCoup && apresLaReponse && fait,
-      idee?.reponse || idee?.apres || apresLaReponse ? null : calme ? t.rienPerdu(!!prise, qui, basculeDe(chancesAvant, chancesApres)) : t.moinsBonne,
+      idee?.reponse || idee?.apres || apresLaReponse ? null : calme ? t.rienPerdu(!!prise, qui, basculeDe(chancesAvant, chancesApres)) : t.moinsBonne(qui),
     ),
   };
 }

@@ -63,6 +63,9 @@ const against = (p: PieceSymbol[]) => (p.length ? ` for ${list(p)}` : '');
 const then = (move: string, later: boolean) => (later ? `Then ${move}` : move);
 const chances = (who: Sujet) => `${cap(whose(who))} winning chances`;
 
+/** After a mistake by `who`. When it's the opponent, it's good news for the person. */
+const changesFor = (who: Sujet): string => (who === 'lui' ? 'better for you' : who === 'tu' ? 'worse for you' : `worse for ${who === 'white' ? 'White' : 'Black'}`);
+
 function shifted(b: Bascule, who: Sujet): string {
   const had = v(who, 'had', 'had');
   return {
@@ -376,14 +379,14 @@ export const en: Textes = {
       if (one.quoi === 'echec') return two ? `${start}, ${does(one)} and ${does(two)}.` : `${start}, with check.`;
       return `${start} and ${does(one)}.`;
     },
-    laissePasserMat: 'This move misses a forced mate.',
+    laissePasserMat: (who) => (who === 'lui' ? 'Your opponent misses a forced mate.' : 'This move misses a forced mate.'),
     perd: (who) => `In the line that follows, ${v(who, 'lose', 'loses')} ${MATERIAL}.`,
     aPerdu: (who, what, gain) => `By the end of the line, ${v(who, 'have lost', 'has lost')} ${list(what)}${against(gain)}.`,
     reprendPasTout: (who) => `${cap(v(who, "don't win back", "doesn't win back"))} everything ${nom(enFace(who))} just took.`,
     rateGain: (who) => `${cap(v(who, 'miss', 'misses'))} a chance to win material.`,
     plusDeRoque: (who) => `${cap(v(who, 'can no longer', 'can no longer'))} castle.`,
-    rienPerdu: (atTheEnd, who, shift) => `${atTheEnd ? 'By the end of the line nothing is lost' : 'Nothing is lost right away'}, but ${shift ? shifted(shift, who) : 'the position gets worse'}.`,
-    moinsBonne: 'The position gets worse according to Stockfish.',
+    rienPerdu: (atTheEnd, who, shift) => `${who === 'lui' ? (atTheEnd ? "By the end of the line you don't win a piece" : "You don't win a piece right away") : atTheEnd ? 'By the end of the line nothing is lost' : 'Nothing is lost right away'}, but ${shift ? shifted(shift, who) : `the position gets ${changesFor(who)}`}.`,
+    moinsBonne: (who) => `The position gets ${changesFor(who)} according to Stockfish.`,
   },
 
   idees: {

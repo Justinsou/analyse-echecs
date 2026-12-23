@@ -31,13 +31,23 @@ describe('à qui on parle', () => {
     expect(x('lui')).toBe('Tu peux faire mat avec Dh4#.');
   });
 
+  it("dit pour qui la position change, aussi quand rien d'autre n'est sûr", () => {
+    const e = () => T().explication;
+    expect(e().moinsBonne('lui')).toBe('La position devient meilleure pour toi selon Stockfish.');
+    expect(e().moinsBonne('tu')).toBe('La position devient moins bonne pour toi selon Stockfish.');
+    expect(e().moinsBonne('black')).toBe('La position devient moins bonne pour les Noirs selon Stockfish.');
+    expect(e().rienPerdu(false, 'lui', null)).toBe('Tu ne gagnes pas de pièce tout de suite, mais la position devient meilleure pour toi.');
+    choisirLangue('en');
+    expect(e().moinsBonne('lui')).toBe('The position gets better for you according to Stockfish.');
+  });
+
   /** Tous les textes qui dépendent de celui qui a joué, dans une langue. */
   const tous = (qui: Sujet): string[] => {
     const { explication: e, idees: i, revue: r } = T();
     const position = (c: object) => i.position(c as never, qui);
     return [
       ...(['grosPerdu', 'egalise', 'renverse', 'egalPerdu', 'pire', 'reste'] as const).map((b) => e.rienPerdu(false, qui, b)),
-      e.matAvec(qui, 'X'), e.matForce(qui, 'X', 3), e.reponse(qui, 'X', null, []), e.reponse(qui, 'X', null, [{ quoi: 'echec' }]), e.reponse(qui, 'X', { piece: 'q', case: 'd1', vientDeJouer: false }, []),
+      e.rienPerdu(false, qui, null), e.rienPerdu(true, qui, null), e.moinsBonne(qui), e.laissePasserMat(qui), e.matAvec(qui, 'X'), e.matForce(qui, 'X', 3), e.reponse(qui, 'X', null, []), e.reponse(qui, 'X', null, [{ quoi: 'echec' }]), e.reponse(qui, 'X', { piece: 'q', case: 'd1', vientDeJouer: false }, []),
       e.perd(qui), e.aPerdu(qui, ['q'], []), e.reprendPasTout(qui), e.rateGain(qui), e.plusDeRoque(qui), e.gagne('X', qui, null), e.reprend('X', qui, null),
       i.adversaireMenace(qui, 'X', i.menaceMat('Y', 1)), i.roiSort(qui, 'X'), i.dameTot(qui), i.pionInutile(qui), i.pionCentre(qui), i.pieceRejouee(qui, 'n'),
       ...['chasse', 'chasser', 'pionPasseAdverse', 'pousserPasse', 'creerPasse', 'bloquerPasse', 'roiDecouvert', 'septieme', 'colonneOuverte', 'retard', 'paireDeFous', 'echanger'].map((quoi) => position({ quoi, case: 'e5', colonne: 'e', lui: 3, moi: 1 })),

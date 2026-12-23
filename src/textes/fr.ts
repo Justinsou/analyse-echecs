@@ -124,7 +124,7 @@ export const fr = {
 
   accueil: {
     titre: 'Vois tes erreurs, partie par partie',
-    chapeau: "Le site va chercher tes parties, les analyse sur ton appareil et t'explique ce que chaque erreur a coûté et te montre le bon coup.",
+    chapeau: "Le site va chercher tes parties, les analyse sur ton appareil, t'explique ce que chaque erreur a coûté et te montre le bon coup.",
     apercu: 'Dans cet aperçu, la recherche par nom est bloquée. Essaie une partie célèbre ou colle un PGN plus bas.',
     nom: 'Ton nom chess.com',
     voir: 'Voir mes parties',
@@ -376,7 +376,7 @@ export const fr = {
       if (un.quoi === 'echec') return deux ? `${debut}, ${lie(un)} et ${lie(deux)}.` : `${debut}, avec échec.`;
       return `${debut} et ${lie(un)}.`;
     },
-    laissePasserMat: 'Ce coup laisse passer un mat forcé.',
+    laissePasserMat: (qui: Sujet): string => (qui === 'lui' ? 'Ton adversaire laisse passer un mat forcé.' : 'Ce coup laisse passer un mat forcé.'),
     perd: (qui: Sujet) => `Dans la suite, ${v(qui, 'perds', 'perd', 'perdent')} ${MATERIEL}.`,
     aPerdu: (qui: Sujet, quoi: PieceSymbol[], pour: PieceSymbol[]) => `Au bout de la suite, ${v(qui, 'as perdu', 'a perdu', 'ont perdu')} ${enumerer(quoi)}${contre(pour)}.`,
     reprendPasTout: (qui: Sujet) => `${maj(v(qui, 'ne reprends pas tout', 'ne reprend pas tout', 'ne reprennent pas tout'))} ce que ${v(enFace(qui), 'viens', 'vient', 'viennent')} de prendre.`,
@@ -384,8 +384,8 @@ export const fr = {
     plusDeRoque: (qui: Sujet) => `${maj(v(qui, 'ne peux plus', 'ne peut plus', 'ne peuvent plus'))} roquer.`,
     /** Quand rien ne se perd : ce qui change dans la partie. Null quand on ne sait pas dire mieux. */
     rienPerdu: (auBout: boolean, qui: Sujet, bilan: Bascule | null) =>
-      `${auBout ? "Au bout de la suite, rien n'est perdu" : "Rien n'est perdu tout de suite"}, mais ${bilan ? basculer(bilan, qui) : 'la position devient moins bonne'}.`,
-    moinsBonne: 'La position devient moins bonne selon Stockfish.',
+      `${qui === 'lui' ? (auBout ? 'Au bout de la suite, tu ne gagnes pas de pièce' : 'Tu ne gagnes pas de pièce tout de suite') : auBout ? "Au bout de la suite, rien n'est perdu" : "Rien n'est perdu tout de suite"}, mais ${bilan ? basculer(bilan, qui) : `la position devient ${changePour(qui)}`}.`,
+    moinsBonne: (qui: Sujet) => `La position devient ${changePour(qui)} selon Stockfish.`,
   },
 
   /** Ce que la recherche de thèmes et de menaces ajoute. `plusTard` : pas tout de suite, au coup suivant. */
@@ -451,7 +451,7 @@ function basculer(b: Bascule, qui: Sujet): string {
   const [avais, garde, son] = [v(qui, 'avais', 'avait', 'avaient'), v(qui, 'gardes', 'garde', 'gardent'), possessif(qui)[0]];
   const autre = enFace(qui);
   return {
-    grosPerdu: `${son} gros avantage a presque disparu`,
+    grosPerdu: `${qui === 'lui' ? 'le gros avantage de ton adversaire' : `${son} gros avantage`} a presque disparu`,
     egalise: `${avais} l'avantage et la partie est de nouveau égale`,
     renverse: `${avais} l'avantage, et c'est maintenant ${autre === 'tu' ? 'toi qui l\'as' : autre === 'lui' ? 'ton adversaire qui l\'a' : `${camp(autre)} qui l'ont`}`,
     egalPerdu: `la partie était égale et ${v(autre, 'as', 'a', 'ont')} maintenant l'avantage`,
@@ -484,6 +484,9 @@ function direPosition(c: Conseil, qui: Sujet): string {
     case 'echanger': return `${maj(v(qui, 'as', 'a', 'ont'))} plus de matériel. Échanger des pièces rend la partie plus simple.`;
   }
 }
+
+/** Après une erreur de `qui`. Quand c'est l'adversaire, c'est une bonne nouvelle pour la personne. */
+const changePour = (qui: Sujet): string => (qui === 'lui' ? 'meilleure pour toi' : qui === 'tu' ? 'moins bonne pour toi' : `moins bonne pour les ${qui === 'white' ? 'Blancs' : 'Noirs'}`);
 
 function chancesDe(qui: Sujet): string {
   if (qui === 'tu') return 'Tes chances de gagner';
