@@ -17,6 +17,7 @@ import {
 import { garderAnalyse, garderDerniereVue, garderLangue, garderNom, garderRecente, lireAnalyse, lireDerniereVue, lireLangue, lireNom, toutEffacer } from './lib/memoire.ts';
 import { chercherMenaces, coupsSansRaison } from './lib/menaces.ts';
 import { ouvrirMoteur, type Moteur } from './lib/moteur.ts';
+import { proposer, type Proposition } from './lib/propositions.ts';
 import { ErreurPgn, estTerminee, finSurEchiquier, lirePgn, lireSuite, type PartieLue } from './lib/partie.ts';
 import { APERCU, CODE_SOURCE } from './reglages.ts';
 import { ecranAccueil } from './ui/accueil.ts';
@@ -362,12 +363,27 @@ function allerPartie(nom: string, mois: Mois | null, p: PartieChessCom): void {
   }));
 }
 
-type Presentation = Omit<OptionsRevue, 'partie' | 'reessayer' | 'evaluer' | 'place'>;
+type Presentation = Omit<OptionsRevue, 'partie' | 'reessayer' | 'evaluer' | 'proposer' | 'place'>;
 
 function allerRevue(partie: PartieLue, id: string | null, presenter: () => Presentation): void {
   const signal = quitterEcran();
   let faite: Analyse | null = null;
   let echec = false;
+  const proposees = new Map<number, Promise<Proposition[]>>();
+  const pretes = new Map<number, Proposition[]>();
+  function proposerPour(n: number, dejaFait: true): Proposition[] | null;
+  function proposerPour(n: number): Promise<Proposition[]>;
+  function proposerPour(n: number, dejaFait?: true): Proposition[] | null | Promise<Proposition[]> {
+    if (dejaFait) return pretes.get(n) ?? null;
+    const enCours = proposees.get(n);
+    if (enCours) return enCours;
+    if (!moteurs.length) moteurs = [ouvrirMoteur()];
+    const fen = n > 1 ? partie.coups[n - 2].fen : partie.fenDepart;
+    const calcul = proposer(moteurs[0], fen, partie.coups[n - 1].couleur, faite!.positions[n - 1]);
+    proposees.set(n, calcul);
+    calcul.then((p) => pretes.set(n, p), () => proposees.delete(n));
+    return calcul;
+  }
 
   const monter = (place?: Place): Revue => {
     const presentation = presenter();
@@ -376,6 +392,7 @@ function allerRevue(partie: PartieLue, id: string | null, presenter: () => Prese
       ...presentation,
       place,
       reessayer: () => allerRevue(partie, id, presenter),
+      proposer: proposerPour,
       evaluer: async (coups, trait) => {
         const fin = finSurEchiquier(lireSuite(partie.fenDepart, coups).at(-1)!.fen);
         if (fin === 'mat') return { type: 'mate', gagnant: trait === 'white' ? 'black' : 'white' };
@@ -418,7 +435,12 @@ function allerRevue(partie: PartieLue, id: string | null, presenter: () => Prese
     ecran.preciser(a);
   };
   // Sans menaces, l'explication générale reste : rien à dire à la personne.
-  const continuer = (a: Analyse) => void chercherLesMenaces(a).catch(() => signal.aborted || fermerMoteurs());
+  const continuer = (a: Analyse) =>
+    void chercherLesMenaces(a).catch(() => {
+      if (signal.aborted) return;
+      fermerMoteurs();
+      proposees.clear();
+    });
 
   const gardee = id ? lireAnalyse(id) : null;
   if (gardee && gardee.positions.length === partie.coups.length + 1) {

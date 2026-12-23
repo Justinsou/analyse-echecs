@@ -93,6 +93,13 @@ const essais = {
     await page.getByRole('button', { name: 'Voir pourquoi' }).click();
     await page.getByRole('heading', { name: /^Après / }).waitFor();
     await page.getByRole('button', { name: 'Revenir à la partie' }).click();
+    // Les bons coups possibles : au moins un, et le toucher montre sa suite sur le plateau.
+    const propositions = page.locator('.ligne-proposition');
+    await propositions.first().waitFor({ timeout: 20000 });
+    assert.ok((await propositions.count()) <= 3);
+    await propositions.last().click();
+    await page.getByRole('button', { name: 'Revenir à la partie' }).click();
+    await propositions.first().waitFor({ timeout: 1000 }); // déjà calculé
     await page.getByRole('button', { name: 'Voir le bon coup' }).click();
     await page.keyboard.press('ArrowRight');
     await page.waitForTimeout(300);

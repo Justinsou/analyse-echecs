@@ -73,14 +73,17 @@ export class Moteur {
     return tache;
   }
 
-  /** Les `combien` meilleurs coups de la position, du meilleur au moins bon. */
-  comparer(fen: string, trait: Couleur, profondeur: number, combien: number): Promise<Reponse[]> {
-    const tache = this.#file.then(() => this.#comparer(fen, trait, profondeur, combien));
+  /**
+   * Les `combien` meilleurs coups de la position, du meilleur au moins bon.
+   * Avec `limite`, en millisecondes, le moteur s'arrête à ce moment même si la profondeur n'est pas atteinte.
+   */
+  comparer(fen: string, trait: Couleur, profondeur: number, combien: number, limite?: number): Promise<Reponse[]> {
+    const tache = this.#file.then(() => this.#comparer(fen, trait, profondeur, combien, limite));
     this.#file = tache.catch(() => {});
     return tache;
   }
 
-  async #comparer(fen: string, trait: Couleur, profondeur: number, combien: number): Promise<Reponse[]> {
+  async #comparer(fen: string, trait: Couleur, profondeur: number, combien: number, limite?: number): Promise<Reponse[]> {
     await this.#pret;
     const lignes: Reponse[] = [];
     this.#canal.envoyer('ucinewgame');
@@ -88,7 +91,7 @@ export class Moteur {
     try {
       await this.#attendre('isready', (l) => l === 'readyok');
       this.#canal.envoyer(`position fen ${fen}`);
-      await this.#attendre(`go depth ${profondeur}`, (l) => {
+      await this.#attendre(`go depth ${profondeur}${limite ? ` movetime ${limite}` : ''}`, (l) => {
         const r = lireInfo(l, trait);
         if (r) lignes[Number(l.match(/ multipv (\d+)/)?.[1] ?? 1) - 1] = r;
         return l.startsWith('bestmove');

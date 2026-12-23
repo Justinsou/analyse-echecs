@@ -8,6 +8,7 @@ import { chances, classer, type Couleur, type Evaluation, type Note } from '../l
 import { conseiller, direCoup, direEffet, expliquerCoupDe, resumer, type Explication } from '../lib/explication.ts';
 import { adresseExercices, LIENS } from '../lib/fiches.ts';
 import { lireCoupEcrit, lireSuite, type EtapeSuite, type PartieLue } from '../lib/partie.ts';
+import type { Proposition } from '../lib/propositions.ts';
 import { creerGraphique, type Graphique } from './graphique.ts';
 import { langueActuelle, T, type IdFiche, type Sujet } from '../textes/index.ts';
 import { h } from './dom.ts';
@@ -30,6 +31,8 @@ export interface OptionsRevue {
   reessayer: () => void;
   /** Évalue la position obtenue après ces coups, pour juger un coup essayé à l'entraînement. */
   evaluer: (coups: string[], trait: Couleur) => Promise<Evaluation>;
+  /** Les bons coups qu'on pouvait jouer à la place du demi-coup `n`. */
+  proposer: { (n: number, dejaFait: true): Proposition[] | null; (n: number): Promise<Proposition[]> };
 }
 
 export interface Place {
@@ -516,12 +519,13 @@ export function ecranRevue(options: OptionsRevue): Revue {
       const tete = h('div', { class: 'titre-coup' }, titre, marqueNote(a.note, true));
       const effet = direEffet(avant, coup.uci);
       if (a.note === 'force') return [tete, h('p', {}, t.force)];
-      if (a.note === 'meilleur' || !prefere) return [tete, h('p', {}, a.estLeMeilleur ? t.choisi : '', effet ?? '')];
+      if (a.note === 'meilleur' || !prefere) return [tete, h('p', {}, a.estLeMeilleur ? t.choisi : '', effet ?? ''), propositions(demiCoup)];
       return [
         tete,
         h('p', {}, t.prefere, ...coupEnMots(prefere, 'bon'), '. ', direEffet(avant, prefere.uci) ?? ''),
         ...suiteDuCorrect(demiCoup),
         h('div', { class: 'actions' }, bouton(t.voirPrefere, () => voirSuite('bonne'))),
+        propositions(demiCoup),
       ];
     }
     const x = expliquerCoup(demiCoup);
@@ -535,8 +539,52 @@ export function ecranRevue(options: OptionsRevue): Revue {
       h('p', {}, x.consequence),
       ...(a.mat ? [] : [h('p', { class: 'aide' }, t.passent(sujet(coup.couleur), texteChances(a.avant), texteChances(a.apres)))]),
       actions,
+      propositions(demiCoup),
       ...fiche(x.fiche),
     ];
+  }
+
+  let attente = 0;
+  /** Les bons coups qu'on pouvait jouer ici. Calculés seulement pour le coup qu'on regarde, pour ménager le téléphone. */
+  function propositions(n: number): Node {
+    clearTimeout(attente);
+    const bloc = h('div', { class: 'propositions' }, h('h3', {}, t.bonsCoups));
+    const montrer = (liste: Proposition[]) => {
+      const fen = fenDe(n - 1);
+      const lignes = liste.flatMap((p) => {
+        const etapes = lireSuite(fen, p.suite);
+        if (!etapes.length) return [];
+        const voir = () => {
+          suite = { genre: 'bonne', etapes, index: 1 };
+          afficher();
+          montrerCarte();
+        };
+        return [
+          h(
+            'li',
+            {},
+            h(
+              'button',
+              { type: 'button', class: 'ligne-proposition', onclick: voir },
+              h('strong', {}, san(etapes[0].san)),
+              h('span', {}, direCoup(etapes[0].san, etapes[0].prise), p.uci === partie.coups[n - 1].uci ? h('em', {}, t.coupJoue) : null),
+              h('span', { class: 'part' }, texteChances(p.chances)),
+            ),
+          ),
+        ];
+      });
+      bloc.replaceChildren(bloc.firstElementChild!, h('ul', {}, ...lignes), ...(lignes.length === 1 ? [h('p', { class: 'aide' }, t.seulBon)] : []));
+    };
+    const deja = options.proposer(n, true);
+    if (deja) montrer(deja);
+    else {
+      bloc.append(h('p', { class: 'aide' }, t.compare));
+      // Quand on avance vite, on ne calcule pas chaque coup qui passe.
+      attente = setTimeout(() => {
+        options.proposer(n).then((liste) => bloc.isConnected && montrer(liste), () => bloc.remove());
+      }, 350);
+    }
+    return bloc;
   }
 
   /** Ce qui sépare un coup sans erreur du coup préféré. */
@@ -749,6 +797,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
       etat.replaceChildren(h('p', { role: 'alert' }, message), bouton(t.relancer, options.reessayer));
     },
     detruire() {
+      clearTimeout(attente);
       document.removeEventListener('keydown', surTouche);
       taille.disconnect();
       plateau.destroy();

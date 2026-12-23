@@ -967,6 +967,62 @@ progress::-moz-progress-bar {
     background: var(--surface-2);
   }
 }
+.propositions {
+  width: 100%;
+  display: grid;
+  gap: 4px;
+  margin-top: 4px;
+}
+/* La place de trois coups est gardée pendant le calcul, pour que la page ne saute pas. */
+.propositions:has(> .aide:nth-child(2)) {
+  min-height: 167px;
+  align-content: start;
+}
+.propositions h3 {
+  margin: 0;
+  font: 600 1rem/1.4 var(--police-texte);
+}
+.propositions ul {
+  border-top: 1px solid var(--trait);
+}
+.propositions li {
+  border-bottom: 1px solid var(--trait);
+}
+.ligne-proposition {
+  display: grid;
+  grid-template-columns: minmax(3.6rem, auto) 1fr auto;
+  align-items: center;
+  gap: 4px 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 4px;
+  border: 0;
+  background: none;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.ligne-proposition strong {
+  color: var(--bon);
+}
+.ligne-proposition span:not(.part) {
+  color: var(--texte-doux);
+  font-size: 0.925rem;
+  line-height: 1.3;
+}
+.ligne-proposition em {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border: 1px solid var(--trait-champ);
+  border-radius: 99px;
+  color: var(--texte);
+  font-style: normal;
+  white-space: nowrap;
+}
+@media (hover: hover) {
+  .ligne-proposition:hover {
+    background: var(--surface-2);
+  }
+}
 /* Cases permises, à l'entraînement. */
 cg-board square.move-dest {
   background: radial-gradient(circle, color-mix(in srgb, var(--fleche) 75%, transparent) 20%, transparent 22%);
