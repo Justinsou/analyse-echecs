@@ -925,6 +925,18 @@ progress::-moz-progress-bar {
   align-items: baseline;
   gap: 2px 14px;
 }
+.a-lui {
+  color: var(--texte);
+  font-weight: 600;
+}
+/* Un bloc fermé au départ : l'espace entre ses éléments est le même que dans la carte. */
+.a-la-place[open] > * + * {
+  margin-top: 10px;
+}
+/* La pièce transparente montre où elle devait aller. */
+.cg-wrap cg-auto-pieces piece {
+  opacity: 0.6;
+}
 .actions {
   display: flex;
   flex-wrap: wrap;

@@ -64,12 +64,12 @@ describe('menaces', () => {
       couleur: 'black' as const,
       avant: cp(-20, 'b8c6 f1c4 g7g6'),
       apres: cp(150, 'f1c4 g7g6 h5f3'),
-      tutoyer: true,
+      qui: 'tu' as const,
       menaces: { contre: { suite: ['h5f7'], mat: 1 }, pour: null },
     };
-    expect(expliquer(demande)).toMatchObject({ consequence: "L'adversaire répond Fc4 et menace de faire mat avec Dxf7#.", fiche: 'matPermis' });
+    expect(expliquer(demande)).toMatchObject({ consequence: "Ton adversaire répond Fc4 et menace de faire mat avec Dxf7#.", fiche: 'matPermis' });
     choisirLangue('en');
-    expect(expliquer(demande).consequence).toBe('The opponent replies Bc4 and threatens checkmate with Qxf7#.');
+    expect(expliquer(demande).consequence).toBe('Your opponent replies Bc4 and threatens checkmate with Qxf7#.');
     choisirLangue('fr');
     expect(expliquer({ ...demande, menaces: null }).consequence).not.toMatch(/menace/);
   });

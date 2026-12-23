@@ -60,3 +60,10 @@ export const OCTOBRE = {
     },
   ],
 };
+
+/** Fin de partie signalée par un joueur : 24... Fe6 est une erreur des Noirs, et les Blancs peuvent répondre Cc7. `miroir` : la même, couleurs échangées. */
+export const ADVERSE = {
+  fen: 'r1b1Nk2/p6p/1pp3p1/3p2P1/8/6P1/PPP4P/4R1K1 b - - 0 24',
+  pgn: (reponse: string) => `[White "Joueur-Test"]\n[Black "Adversaire_F"]\n[SetUp "1"]\n[FEN "r1b1Nk2/p6p/1pp3p1/3p2P1/8/6P1/PPP4P/4R1K1 b - - 0 24"]\n[Result "1-0"]\n\n24... Be6 25. ${reponse} Bg4 1-0`,
+  miroir: '[White "Adversaire_F"]\n[Black "Joueur-Test"]\n[SetUp "1"]\n[FEN "4r1k1/ppp4p/6p1/8/3P2p1/1PP3P1/P6P/R1B1nK2 w - - 0 24"]\n[Result "0-1"]\n\n24. Be3 Nc2 25. Bg5 0-1',
+};

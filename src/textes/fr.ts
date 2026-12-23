@@ -2,7 +2,7 @@
 import type { PieceSymbol } from 'chess.js';
 import type { Couleur } from '../lib/evaluation.ts';
 import type { Conseil } from '../lib/position.ts';
-import type { Bascule, Cible, CoupADire, Fait, Sujet } from './types.ts';
+import { enFace, type Bascule, type Cible, type CoupADire, type Fait, type Sujet } from './types.ts';
 
 const NOMS: Record<PieceSymbol, [string, string]> = {
   k: ['roi', 'le'],
@@ -18,8 +18,15 @@ const du = (p: PieceSymbol) => (NOMS[p][1] === 'la' ? `de la ${NOMS[p][0]}` : `d
 const placer = (p: [PieceSymbol, string][]) => p.map(([piece, s]) => `${NOMS[piece][0]} ${s}`).join(', ');
 const nommer = (c: Cible) => `${le(c.piece)} en ${c.case}`;
 const camp = (c: Couleur): string => (c === 'white' ? 'les Blancs' : 'les Noirs');
-/** « tu perds » ou « les Noirs perdent ». */
-const v = (qui: Sujet, tu: string, ils: string) => (qui === 'tu' ? `tu ${tu}` : `${camp(qui)} ${ils}`);
+/** « tu perds », « ton adversaire perd » ou « les Noirs perdent ». */
+const v = (qui: Sujet, tu: string, il: string, ils: string) => (qui === 'tu' ? `tu ${tu}` : qui === 'lui' ? `ton adversaire ${il}` : `${camp(qui)} ${ils}`);
+/** « toi », « lui » ou « les Noirs », sans verbe. */
+const seul = (qui: Sujet) => (qui === 'tu' ? 'toi' : qui === 'lui' ? 'lui' : camp(qui));
+/** « à ton adversaire », « à toi » ou « aux Noirs ». */
+const a = (qui: Sujet) => (qui === 'tu' ? 'à toi' : qui === 'lui' ? 'à ton adversaire' : qui === 'white' ? 'aux Blancs' : 'aux Noirs');
+/** « de ton adversaire » ou « des Noirs ». Pour « tu », la phrase dit « ton » ou « ta ». */
+const de = (qui: Sujet) => (qui === 'tu' ? 'de toi' : qui === 'lui' ? 'de ton adversaire' : qui === 'white' ? 'des Blancs' : 'des Noirs');
+const possessif = (qui: Sujet): [string, string] => (qui === 'tu' ? ['ton', 'ta'] : qui === 'lui' ? ['son', 'sa'] : ['leur', 'leur']);
 const maj = (t: string) => t[0].toUpperCase() + t.slice(1);
 const pluriel = (n: number, un: string, plusieurs = `${un}s`) => `${n} ${n > 1 ? plusieurs : un}`;
 const typeDe = (type: string) => ({ rapid: 'en rapide ', blitz: 'en blitz ', bullet: 'en bullet ', daily: 'en parties quotidiennes ' } as Record<string, string>)[type] ?? '';
@@ -53,6 +60,11 @@ function faire(f: Fait): string {
     case 'sort':
       return `sort ${le(f.piece)} de sa case de départ`;
   }
+}
+
+/** Le même effet, dit de tout un camp : « et attaquent la tour en a8 ». */
+function faireAuPluriel(f: Fait): string {
+  return faire(f).replace(/^(fait|donne|attaque|met|protège|éloigne|sort)/, (m) => ({ fait: 'font', met: 'mettent', sort: 'sortent' } as Record<string, string>)[m] ?? `${m}nt`);
 }
 
 function enumerer(pieces: PieceSymbol[]): string {
@@ -231,7 +243,7 @@ export const fr = {
     tableau: 'Nombre de coups de chaque note, pour chaque joueur',
     lignePrecision: 'Précision',
     precisionVide: 'Aucune',
-    courbe: (qui: Sujet) => `${qui === 'tu' ? 'Tes chances de gagner' : `Les chances de gagner des ${qui === 'white' ? 'Blancs' : 'Noirs'}`} pendant la partie`,
+    courbe: (qui: Sujet) => `${chancesDe(qui)} pendant la partie`,
     /** Points gagnés ou perdus par rapport au coup d'avant. */
     ecart: (n: number) => `${Math.abs(n)} ${Math.abs(n) > 1 ? 'points' : 'point'} ${n < 0 ? 'de moins' : 'de plus'}`,
     /** Pour les lecteurs d'écran : où sont les pièces. */
@@ -256,11 +268,21 @@ export const fr = {
     compare: 'Stockfish compare les coups possibles.',
     seulBon: "Stockfish ne voit qu'un seul bon coup ici. Les autres font perdre plus de chances.",
     coupJoue: 'joué',
+    /** Sous le titre d'un coup que la personne n'a pas joué. */
+    sonCoup: (erreur: boolean): string => (erreur ? "C'est une erreur de ton adversaire. Voici comment en profiter." : "C'est un coup de ton adversaire."),
+    tuLasJoue: "C'est ce que tu as joué.",
+    tuAsJoue: (coup: string) => `Dans la partie, tu as joué ${coup}.`,
+    voirTaReponse: 'Voir ta réponse',
+    /** Ce que l'adversaire avait de mieux. Fermé au départ : ce n'est pas un conseil pour la personne. */
+    alaPlace: 'Ce que ton adversaire pouvait jouer de mieux',
+    sesChances: 'Les pourcentages sont ses chances de gagner, pas les tiennes.',
+    sesErreursTitre: 'Les erreurs de ton adversaire',
+    deLui: 'ton adversaire',
     passent: (qui: Sujet, avant: string, apres: string) => `${chancesDe(qui)} passent de ${avant} à ${apres}.`,
     dejaJouee: (qui: Sujet, reste: string) => `La partie était déjà jouée. ${chancesDe(qui)} restent à ${reste}.`,
     minime: "L'écart entre les deux est minime.",
-    matDejaForce: "L'adversaire avait déjà un mat forcé. Ce coup ne change pas le résultat.",
-    dejaPerdue: 'La partie était déjà perdue selon Stockfish.',
+    matDejaForce: (qui: Sujet) => `${maj(v(enFace(qui), 'avais', 'avait', 'avaient'))} déjà un mat forcé. Ce coup ne change pas le résultat.`,
+    dejaPerdue: (qui: Sujet): string => (qui === 'lui' ? 'La partie était déjà gagnée pour toi selon Stockfish.' : 'La partie était déjà perdue selon Stockfish.'),
     // Une suite de Stockfish.
     avec: (coup: string) => `Avec ${coup}`,
     apres: (coup: string) => `Après ${coup}`,
@@ -288,6 +310,7 @@ export const fr = {
       const ou = { debut: 'dans les dix premiers coups', milieu: 'entre le coup 11 et le coup 25', fin: 'après le coup 25' }[quand];
       return n === sur ? `Elles arrivent toutes ${ou}.` : `${n} sur ${sur} arrivent ${ou}.`;
     },
+    sesOccasions: (n: number) => (n === 1 ? 'Une fois, son erreur suit une des tiennes.' : `${n} fois, son erreur suit une des tiennes.`),
     occasions: (n: number) =>
       n === 1 ? "Une fois, l'erreur suit une erreur de l'autre joueur : une occasion ratée." : `${n} fois, l'erreur suit une erreur de l'autre joueur : des occasions ratées.`,
     conseil: 'Conseil. ',
@@ -304,7 +327,7 @@ export const fr = {
     ouiAussi: (coup: string) => `Oui, ${coup} est bon aussi`,
     cestLeCoup: "C'est le coup de Stockfish. ",
     reponse: 'La réponse',
-    aJouer: (qui: Sujet) => (qui === 'tu' ? "C'est à toi de jouer" : `C'est aux ${qui === 'white' ? 'Blancs' : 'Noirs'} de jouer`),
+    aJouer: (qui: Sujet) => (qui === 'tu' ? "C'est à toi de jouer" : qui === 'lui' ? 'Joue à la place de ton adversaire' : `C'est aux ${qui === 'white' ? 'Blancs' : 'Noirs'} de jouer`),
     verificationDe: (coup: string) => `Vérification de ${coup}`,
     pas: (coup: string) => `Pas ${coup}`,
     regarde: 'Stockfish regarde ton coup.',
@@ -332,27 +355,33 @@ export const fr = {
     effet: (faits: Fait[]) => `Ce coup ${faits.map(faire).join(' et ')}.`,
     faisaitMat: (coup: string) => `${coup} faisait mat tout de suite.`,
     forcaitMat: (coup: string, n: number) => `${coup} forçait le mat en ${n} coups.`,
-    reprend: (coup: string, qui: Sujet, quoi: PieceSymbol[] | null) => `Dans la suite de ${coup}, ${v(qui, 'reprends', 'reprennent')} ${quoi ? enumerer(quoi) : MATERIEL}.`,
+    reprend: (coup: string, qui: Sujet, quoi: PieceSymbol[] | null) => `Dans la suite de ${coup}, ${v(qui, 'reprends', 'reprend', 'reprennent')} ${quoi ? enumerer(quoi) : MATERIEL}.`,
     gagne: (coup: string, qui: Sujet, quoi: PieceSymbol[] | null, pour: PieceSymbol[] = []) =>
-      `Dans la suite de ${coup}, ${v(qui, 'gagnes', 'gagnent')} ${quoi ? enumerer(quoi) + contre(pour) : MATERIEL}.`,
+      `Dans la suite de ${coup}, ${v(qui, 'gagnes', 'gagne', 'gagnent')} ${quoi ? enumerer(quoi) + contre(pour) : MATERIEL}.`,
     permetMat: 'Ce coup permet le mat.',
-    matAvec: (coup: string) => `L'adversaire fait mat avec ${coup}.`,
-    matForce: (coup: string, n: number) => `L'adversaire peut forcer le mat en ${n} coups. Ça commence par ${coup}.`,
-    /** La réponse de l'adversaire, avec ce qu'elle prend ou ce qu'elle fait. */
-    reponse(coup: string, prise: (Cible & { vientDeJouer: boolean }) | null, faits: Fait[]): string {
-      const debut = `L'adversaire répond ${coup}`;
-      if (prise) return `${debut} et prend ${prise.vientDeJouer ? `${le(prise.piece)} qui vient de jouer` : nommer(prise)}.`;
+    // `qui` a joué le coup expliqué. La réponse vient de l'autre joueur.
+    matAvec: (qui: Sujet, coup: string) => `${maj(v(enFace(qui), 'peux faire', 'fait', 'font'))} mat avec ${coup}.`,
+    matForce: (qui: Sujet, coup: string, n: number) => `${maj(v(enFace(qui), 'peux', 'peut', 'peuvent'))} forcer le mat en ${n} coups. Ça commence par ${coup}.`,
+    /** La réponse à ce coup, avec ce qu'elle prend ou ce qu'elle fait. */
+    reponse(qui: Sujet, coup: string, prise: (Cible & { vientDeJouer: boolean }) | null, faits: Fait[]): string {
+      if (qui === 'lui') {
+        const suite = prise ? [`prend ${prise.vientDeJouer ? `${le(prise.piece)} qui vient de jouer` : nommer(prise)}`] : faits.slice(0, 2).map(faire);
+        return `Ta meilleure réponse est ${coup}${suite.length ? `, qui ${suite.join(' et ')}` : ''}.`;
+      }
+      const debut = `${maj(v(enFace(qui), 'réponds', 'répond', 'répondent'))} ${coup}`;
+      const lie = (f: Fait) => (qui === 'tu' ? faire(f) : faireAuPluriel(f));
+      if (prise) return `${debut} et ${qui === 'tu' ? 'prend' : 'prennent'} ${prise.vientDeJouer ? `${le(prise.piece)} qui vient de jouer` : nommer(prise)}.`;
       const [un, deux] = faits;
       if (!un) return `${debut}.`;
-      if (un.quoi === 'echec') return deux ? `${debut}, ${faire(un)} et ${faire(deux)}.` : `${debut}, avec échec.`;
-      return `${debut} et ${faire(un)}.`;
+      if (un.quoi === 'echec') return deux ? `${debut}, ${lie(un)} et ${lie(deux)}.` : `${debut}, avec échec.`;
+      return `${debut} et ${lie(un)}.`;
     },
     laissePasserMat: 'Ce coup laisse passer un mat forcé.',
-    perd: (qui: Sujet) => `Dans la suite, ${v(qui, 'perds', 'perdent')} ${MATERIEL}.`,
-    aPerdu: (qui: Sujet, quoi: PieceSymbol[], pour: PieceSymbol[]) => `Au bout de la suite, ${v(qui, 'as perdu', 'ont perdu')} ${enumerer(quoi)}${contre(pour)}.`,
-    reprendPasTout: (qui: Sujet) => `${maj(v(qui, 'ne reprends pas tout', 'ne reprennent pas tout'))} ce que l'autre vient de prendre.`,
-    rateGain: (qui: Sujet) => `${maj(v(qui, 'rates', 'ratent'))} un gain.`,
-    plusDeRoque: (qui: Sujet) => `${maj(v(qui, 'ne peux plus', 'ne peuvent plus'))} roquer.`,
+    perd: (qui: Sujet) => `Dans la suite, ${v(qui, 'perds', 'perd', 'perdent')} ${MATERIEL}.`,
+    aPerdu: (qui: Sujet, quoi: PieceSymbol[], pour: PieceSymbol[]) => `Au bout de la suite, ${v(qui, 'as perdu', 'a perdu', 'ont perdu')} ${enumerer(quoi)}${contre(pour)}.`,
+    reprendPasTout: (qui: Sujet) => `${maj(v(qui, 'ne reprends pas tout', 'ne reprend pas tout', 'ne reprennent pas tout'))} ce que ${v(enFace(qui), 'viens', 'vient', 'viennent')} de prendre.`,
+    rateGain: (qui: Sujet) => `${maj(v(qui, 'rates', 'rate', 'ratent'))} un gain.`,
+    plusDeRoque: (qui: Sujet) => `${maj(v(qui, 'ne peux plus', 'ne peut plus', 'ne peuvent plus'))} roquer.`,
     /** Quand rien ne se perd : ce qui change dans la partie. Null quand on ne sait pas dire mieux. */
     rienPerdu: (auBout: boolean, qui: Sujet, bilan: Bascule | null) =>
       `${auBout ? "Au bout de la suite, rien n'est perdu" : "Rien n'est perdu tout de suite"}, mais ${bilan ? basculer(bilan, qui) : 'la position devient moins bonne'}.`,
@@ -377,15 +406,16 @@ export const fr = {
     menaceMat: (coup: string, n: number) => (n > 1 ? `menace mat en ${n} coups, avec ${coup}` : `menace de faire mat avec ${coup}`),
     menacePrise: (cible: Cible) => `menace de prendre ${nommer(cible)}`,
     menaceGain: (coup: string, quoi: PieceSymbol[]) => `menace ${coup}, qui gagnerait ${enumerer(quoi)}`,
-    adversaireMenace: (coup: string, menace: string) => `L'adversaire répond ${coup} et ${menace}.`,
+    adversaireMenace: (qui: Sujet, coup: string, menace: string) =>
+      qui === 'lui' ? `Ta meilleure réponse est ${coup}, qui ${menace}.` : `${maj(v(enFace(qui), 'réponds', 'répond', 'répondent'))} ${coup}${qui === 'tu' ? ` et ${menace}` : `. Ce coup ${menace}`}.`,
     bonCoupMenace: (menace: string) => `Ce coup ${menace}.`,
     mauvaisePrise: (memePiece: boolean): string => (memePiece ? "C'était la bonne prise, mais pas avec le bon pion." : "C'était la bonne prise, mais pas avec la bonne pièce."),
-    roiSort: (qui: Sujet, coup: string) => `Dans la suite, ${qui === 'tu' ? 'ton roi' : `le roi des ${qui === 'white' ? 'Blancs' : 'Noirs'}`} joue ${coup} et ${v(qui, 'ne peux plus', 'ne peuvent plus')} roquer.`,
-    dameTot: (qui: Sujet) => `${maj(v(qui, 'sors', 'sortent'))} la dame alors qu'il reste d'autres pièces à sortir.`,
-    pionInutile: (qui: Sujet) => `${maj(v(qui, 'pousses', 'poussent'))} un pion au lieu de sortir une pièce.`,
-    pionCentre: (qui: Sujet) => `${maj(v(qui, 'pousses', 'poussent'))} un pion de côté au lieu de jouer au centre.`,
+    roiSort: (qui: Sujet, coup: string) => `Dans la suite, ${qui === 'tu' ? 'ton roi' : `le roi ${de(qui)}`} joue ${coup} et ${v(qui, 'ne peux plus', 'ne peut plus', 'ne peuvent plus')} roquer.`,
+    dameTot: (qui: Sujet) => `${maj(v(qui, 'sors', 'sort', 'sortent'))} la dame alors qu'il reste d'autres pièces à sortir.`,
+    pionInutile: (qui: Sujet) => `${maj(v(qui, 'pousses', 'pousse', 'poussent'))} un pion au lieu de sortir une pièce.`,
+    pionCentre: (qui: Sujet) => `${maj(v(qui, 'pousses', 'pousse', 'poussent'))} un pion de côté au lieu de jouer au centre.`,
     position: direPosition,
-    pieceRejouee: (qui: Sujet, piece: PieceSymbol) => `${maj(v(qui, 'rejoues', 'rejouent'))} ${le(piece)} déjà sorti au lieu de sortir une autre pièce.`,
+    pieceRejouee: (qui: Sujet, piece: PieceSymbol) => `${maj(v(qui, 'rejoues', 'rejoue', 'rejouent'))} ${le(piece)} déjà sorti au lieu de sortir une autre pièce.`,
   },
 
   conseils: {
@@ -418,45 +448,46 @@ export const fr = {
 };
 
 function basculer(b: Bascule, qui: Sujet): string {
-  const [avais, garde, son] = [v(qui, 'avais', 'avaient'), v(qui, 'gardes', 'gardent'), qui === 'tu' ? 'ton' : 'leur'];
+  const [avais, garde, son] = [v(qui, 'avais', 'avait', 'avaient'), v(qui, 'gardes', 'garde', 'gardent'), possessif(qui)[0]];
+  const autre = enFace(qui);
   return {
     grosPerdu: `${son} gros avantage a presque disparu`,
     egalise: `${avais} l'avantage et la partie est de nouveau égale`,
-    renverse: `${avais} l'avantage, et c'est maintenant l'adversaire qui l'a`,
-    egalPerdu: "la partie était égale et l'adversaire a maintenant l'avantage",
-    pire: "l'avantage de l'adversaire est plus grand qu'avant",
+    renverse: `${avais} l'avantage, et c'est maintenant ${autre === 'tu' ? 'toi qui l\'as' : autre === 'lui' ? 'ton adversaire qui l\'a' : `${camp(autre)} qui l'ont`}`,
+    egalPerdu: `la partie était égale et ${v(autre, 'as', 'a', 'ont')} maintenant l'avantage`,
+    pire: `${autre === 'tu' ? 'ton avantage' : `l'avantage ${de(autre)}`} est plus grand qu'avant`,
     reste: `${garde} un avantage plus petit qu'avant`,
   }[b];
 }
 
 /** Un fait de position. Le coup de l'adversaire ou l'effet du bon coup vient d'être dit juste avant. */
 function direPosition(c: Conseil, qui: Sujet): string {
-  const tu = qui === 'tu';
-  const [ton, ta] = tu ? ['ton', 'ta'] : ['leur', 'leur'];
+  const [ton, ta] = possessif(qui);
+  const autre = enFace(qui);
   switch (c.quoi) {
     case 'pionLaisse': return 'Rien ne défendait ce pion.';
     case 'pionLibre': return 'Rien ne défendait ce pion.';
-    case 'chasse': return `Cette pièce doit bouger, et ${v(qui, 'perds', 'perdent')} un coup.`;
-    case 'chasser': return `L'adversaire doit bouger cette pièce, et ${v(qui, 'gagnes', 'gagnent')} un coup.`;
-    case 'pionPasseAdverse': return `Ce coup donne un pion passé à l'adversaire en ${c.case} : aucun pion ne peut plus l'arrêter.`;
+    case 'chasse': return `Cette pièce doit bouger, et ${v(qui, 'perds', 'perd', 'perdent')} un coup.`;
+    case 'chasser': return `${maj(v(autre, 'dois', 'doit', 'doivent'))} bouger cette pièce, et ${v(qui, 'gagnes', 'gagne', 'gagnent')} un coup.`;
+    case 'pionPasseAdverse': return `Ce coup donne un pion passé ${a(autre)} en ${c.case} : aucun pion ne peut plus l'arrêter.`;
     case 'pousserPasse': return `Ce coup avance ${ton} pion passé, qu'aucun pion adverse ne peut arrêter.`;
-    case 'creerPasse': return `Ce coup ${tu ? 'te' : 'leur'} donne un pion passé, qu'aucun pion adverse ne peut arrêter.`;
-    case 'bloquerPasse': return `Ce coup bloque le pion passé de l'adversaire en ${c.case}.`;
-    case 'roiDecouvert': return `${maj(v(qui, 'avances', 'avancent'))} un pion qui protégeait ${ton} roi.`;
-    case 'septieme': return `Ce coup fait entrer ${ta} tour dans le camp adverse, sur l'avant-dernière rangée.`;
+    case 'creerPasse': return `Ce coup ${qui === 'tu' ? 'te' : qui === 'lui' ? 'lui' : 'leur'} donne un pion passé, qu'aucun pion adverse ne peut arrêter.`;
+    case 'bloquerPasse': return `Ce coup bloque ${autre === 'tu' ? 'ton pion passé' : `le pion passé ${de(autre)}`} en ${c.case}.`;
+    case 'roiDecouvert': return `${maj(v(qui, 'avances', 'avance', 'avancent'))} un pion qui protégeait ${ton} roi.`;
+    case 'septieme': return `Ce coup fait entrer ${ta} tour ${autre === 'tu' ? 'dans ton camp' : 'dans le camp adverse'}, sur l'avant-dernière rangée.`;
     case 'colonneOuverte': return `Ce coup place ${ta} tour sur la colonne ${c.colonne}, où il n'y a plus de pion.`;
-    case 'retard': return `L'adversaire a déjà sorti ${c.lui} cavaliers et fous, et ${tu ? 'toi' : camp(qui)} ${c.moi || 'aucun'}.`;
+    case 'retard': return `${maj(v(autre, 'as', 'a', 'ont'))} déjà sorti ${c.lui} cavaliers et fous, et ${seul(qui)} ${c.moi || 'aucun'}.`;
     case 'attaquerCentre': return `Ce coup avance un pion au centre et attaque le pion en ${c.case}.`;
     case 'roiActif': return 'Sans les dames, le roi devient une pièce forte. Ce coup le rapproche du centre.';
-    case 'paireDeFous': return `${maj(v(qui, 'échanges', 'échangent'))} un fou contre un cavalier. L'adversaire garde ses deux fous, et ${tu ? 'toi' : camp(qui)} un seul.`;
+    case 'paireDeFous': return `${maj(v(qui, 'échanges', 'échange', 'échangent'))} un fou contre un cavalier. ${maj(v(autre, 'gardes tes', 'garde ses', 'gardent leurs'))} deux fous, et ${seul(qui)} un seul.`;
     case 'meilleureCase': return `En ${c.vers}, ${le(c.piece)} a ${c.m} cases sûres où aller. En ${c.de}, il en a ${c.n || 'zéro'}.`;
-    case 'echanger': return `${maj(v(qui, 'as', 'ont'))} plus de matériel. Échanger des pièces rend la partie plus simple.`;
+    case 'echanger': return `${maj(v(qui, 'as', 'a', 'ont'))} plus de matériel. Échanger des pièces rend la partie plus simple.`;
   }
 }
 
 function chancesDe(qui: Sujet): string {
   if (qui === 'tu') return 'Tes chances de gagner';
-  return `Les chances de gagner ${qui === 'white' ? 'des Blancs' : 'des Noirs'}`;
+  return `Les chances de gagner ${de(qui)}`;
 }
 
 export type IdFiche = 'developpement' | 'dame' | 'centre' | 'roque' | 'sansDefense' | 'fourchette' | 'decouverte' | 'defenseur' | 'menace' | 'matPermis' | 'matManque'

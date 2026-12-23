@@ -36,6 +36,9 @@ export function creerGraphique(partie: PartieLue, analyse: Analyse, vue: Couleur
     return `${c.numero}${c.couleur === 'white' ? '.' : '...'} ${t.notation(c.san)}`;
   };
 
+  /** Vrai si l'adversaire de la personne a joué ce coup. On le dit, parce que la courbe montre les coups des deux joueurs. */
+  const estALui = (i: number) => i > 0 && ((qui === 'tu' && partie.coups[i - 1].couleur !== vue) || (qui === 'lui' && partie.coups[i - 1].couleur === vue));
+
   const curseur = h('div', { class: 'curseur' });
   const point = h('div', { class: 'point' });
   const visee = h('div', { class: 'visee' });
@@ -77,7 +80,7 @@ export function creerGraphique(partie: PartieLue, analyse: Analyse, vue: Couleur
     zone.style.setProperty('--vy', `${y(i)}%`);
     const ecart = i ? Math.round(part[i]) - Math.round(part[i - 1]) : 0;
     bulle.replaceChildren(
-      h('span', { class: 'bulle-coup' }, i ? h('span', { class: `pastille ${partie.coups[i - 1].couleur}` }) : null, h('strong', {}, nom(i)), i ? marqueNote(analyse.coups[i - 1].note, true) : null),
+      h('span', { class: 'bulle-coup' }, i ? h('span', { class: `pastille ${partie.coups[i - 1].couleur}` }) : null, h('strong', {}, nom(i)), estALui(i) ? h('span', {}, t.revue.deLui) : null, i ? marqueNote(analyse.coups[i - 1].note, true) : null),
       h('span', { class: 'bulle-chances' }, h('strong', {}, t.pour100(part[i])), ecart ? h('span', {}, t.revue.ecart(ecart)) : null),
     );
     // La bulle suit le coup sans sortir du graphique.
@@ -142,7 +145,7 @@ export function creerGraphique(partie: PartieLue, analyse: Analyse, vue: Couleur
       zone.classList.toggle('au-debut', d === 0);
       cadre.setAttribute('aria-valuenow', String(d));
       const note = d ? `, ${t.notes[analyse.coups[d - 1].note][0]}` : '';
-      cadre.setAttribute('aria-valuetext', `${nom(d)}${note}, ${t.pour100(part[d])}`);
+      cadre.setAttribute('aria-valuetext', `${nom(d)}${estALui(d) ? `, ${t.revue.deLui}` : ''}${note}, ${t.pour100(part[d])}`);
       if (auClavier()) viser(d);
     },
   };

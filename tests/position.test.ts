@@ -73,11 +73,11 @@ describe('ce qui change dans la partie', () => {
   });
   it('dit le fait dans les deux langues, avec sa fiche', () => {
     const demande = {
-      fenAvant: chasseLeFou.fen, uci: 'a2a4', couleur: 'white' as const, tutoyer: true,
+      fenAvant: chasseLeFou.fen, uci: 'a2a4', couleur: 'white' as const, qui: 'tu' as const,
       avant: cp(150, 'h3h4 g5f6 b4b5 a6b5'), apres: cp(0, 'd8f8 e1g1 c6b8'),
       menaces: { contre: null, pour: null, fait: { quoi: 'chasser' as const, fiche: 'temps' as const } },
     };
-    expect(expliquer(demande)).toMatchObject({ fiche: 'temps', gain: "Ce coup attaque le fou en g5. L'adversaire doit bouger cette pièce, et tu gagnes un coup." });
+    expect(expliquer(demande)).toMatchObject({ fiche: 'temps', gain: "Ce coup attaque le fou en g5. Ton adversaire doit bouger cette pièce, et tu gagnes un coup." });
     choisirLangue('en');
     expect(expliquer(demande).gain).toMatch(/bishop on g5/);
   });

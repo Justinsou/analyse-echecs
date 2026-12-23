@@ -44,9 +44,9 @@ describe('explication d’une erreur', () => {
       couleur: 'white',
       avant: cp(20, 'f1c4 g7g6 h5f3 g8f6'),
       apres: cp(-900, 'e8f7 f1c4 f7e8 g1f3'),
-      tutoyer: true,
+      qui: 'tu' as const,
     });
-    expect(x.consequence).toBe("L'adversaire répond Rxf7 et prend la dame qui vient de jouer. Au bout de la suite, tu as perdu une dame contre un pion.");
+    expect(x.consequence).toBe("Ton adversaire répond Rxf7 et prend la dame qui vient de jouer. Au bout de la suite, tu as perdu une dame contre un pion.");
     expect(x.reponse).toBe('e8f7');
     expect(x.gain).toBeNull();
   });
@@ -57,16 +57,16 @@ describe('explication d’une erreur', () => {
       couleur: 'white',
       avant: cp(-60, 'e2e4 g8f6'),
       apres: mat(-1, 'd8h4'),
-      tutoyer: false,
+      qui: 'white' as const,
     });
-    expect(permis.consequence).toBe("L'adversaire fait mat avec Dh4#.");
+    expect(permis.consequence).toBe('Les Noirs font mat avec Dh4#.');
     const manque = expliquer({
       fenAvant: fenApres('1. e4 e5 2. Bc4 Nc6 3. Qh5 d6'),
       uci: 'a2a3',
       couleur: 'white',
       avant: mat(1, 'h5f7'),
       apres: cp(0, 'g7g6 h5f3 g8f6 b1c3'),
-      tutoyer: true,
+      qui: 'tu' as const,
     });
     expect(manque.consequence).toBe('Ce coup laisse passer un mat forcé.');
     expect(manque.gain).toBe('Dxf7# faisait mat tout de suite.');
@@ -78,9 +78,9 @@ describe('explication d’une erreur', () => {
       couleur: 'white',
       avant: cp(30, 'e2e4 e7e5 g1f3 b8c6'),
       apres: cp(-120, 'd7d5 h2h3 e7e5 f1g2'),
-      tutoyer: true,
+      qui: 'tu' as const,
     });
-    expect(x.consequence).toBe("Tu pousses un pion de côté au lieu de jouer au centre. L'adversaire répond d5. Rien n'est perdu tout de suite, mais la partie était égale et l'adversaire a maintenant l'avantage.");
+    expect(x.consequence).toBe("Tu pousses un pion de côté au lieu de jouer au centre. Ton adversaire répond d5. Rien n'est perdu tout de suite, mais la partie était égale et ton adversaire a maintenant l'avantage.");
     expect(x).toMatchObject({ gain: null, generale: true, fiche: 'centre' });
   });
   it("ne nomme pas les pièces quand la suite s'arrête en plein échange", () => {
@@ -92,9 +92,9 @@ describe('explication d’une erreur', () => {
       couleur: 'white',
       avant: cp(500, 'a1e1 b8c6 c2c3 c5g1 f1g1 d7d6'),
       apres: cp(-100, 'b2a1 f1e2 c5g1 e4e5 f7f6 d5c7 e8d8 f3a8'),
-      tutoyer: true,
+      qui: 'tu' as const,
     });
-    expect(x.consequence).toBe("L'adversaire répond Dxa1+ et prend la tour en a1. Dans la suite, tu perds du matériel.");
+    expect(x.consequence).toBe("Ton adversaire répond Dxa1+ et prend la tour en a1. Dans la suite, tu perds du matériel.");
   });
   it('voit un gain raté', () => {
     const fenAvant = fenApres('1. e4 d5 2. Nf3 h6');
@@ -104,9 +104,9 @@ describe('explication d’une erreur', () => {
       couleur: 'white',
       avant: cp(120, 'e4d5 g8f6 f1b5 c7c6'),
       apres: cp(-20, 'g8f6 e4e5 f6e4 d2d3'),
-      tutoyer: false,
+      qui: 'white' as const,
     });
-    expect(x.consequence).toBe("L'adversaire répond Cf6. Les Blancs ratent un gain.");
+    expect(x.consequence).toBe('Les Noirs répondent Cf6. Les Blancs ratent un gain.');
     expect(x.gain).toBe('Dans la suite de exd5, les Blancs gagnent un pion.');
   });
 });
@@ -118,7 +118,7 @@ describe('cas trouvés en relisant de vraies parties', () => {
     const partie = lirePgn('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Bxc6 h6 *');
     const echange = echangeEnCours(partie, 7, 'b');
     expect(echange).toBe(-3);
-    const x = expliquer({ fenAvant, uci: 'h7h6', couleur: 'black', avant: cp(20, 'd7c6 d2d3 f8d6 b1c3'), apres: cp(300, 'c6d5 g8f6 d2d3 f8d6'), tutoyer: true, echange });
+    const x = expliquer({ fenAvant, uci: 'h7h6', couleur: 'black', avant: cp(20, 'd7c6 d2d3 f8d6 b1c3'), apres: cp(300, 'c6d5 g8f6 d2d3 f8d6'), qui: 'tu' as const, echange });
     expect(x.gain).toBe('Dans la suite de dxc6, tu reprends un fou.');
   });
   it('remonte tout l’échange : prendre, se faire prendre, reprendre', () => {
@@ -134,7 +134,7 @@ describe('cas trouvés en relisant de vraies parties', () => {
       couleur: 'white',
       avant: cp(-1182, 'f3e3 g4g3 e3d4 h1d5 d4d5 h5g4 d5c4 f7f5'),
       apres: cp(-1400, 'h1h3 f2e2 g4g2 e2f1'),
-      tutoyer: true,
+      qui: 'tu' as const,
     });
     expect(x.gain).toBeNull();
   });
@@ -145,9 +145,9 @@ describe('cas trouvés en relisant de vraies parties', () => {
       couleur: 'black',
       avant: cp(300, 'c6d4 f3d4'),
       apres: cp(500, 'a2a3 b4a6 c1f4 d7d6'),
-      tutoyer: true,
+      qui: 'tu' as const,
     });
-    expect(x.consequence).toBe("L'adversaire répond a3 et attaque le cavalier en b4. Rien n'est perdu tout de suite, mais l'avantage de l'adversaire est plus grand qu'avant.");
+    expect(x.consequence).toBe("Ton adversaire répond a3 et attaque le cavalier en b4. Rien n'est perdu tout de suite, mais l'avantage de ton adversaire est plus grand qu'avant.");
   });
   it('ne dit pas qu’une pièce clouée attaque', () => {
     // La tour blanche en e4 est clouée par le fou en b7 : elle ne peut pas quitter la diagonale du roi en h1.

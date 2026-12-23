@@ -215,8 +215,8 @@ interface Demande {
   couleur: Couleur;
   avant: Position;
   apres: Position;
-  /** On dit « tu » à la personne qui a joué ce coup. */
-  tutoyer: boolean;
+  /** Qui a joué ce coup : la personne, son adversaire, ou un camp. */
+  qui: Sujet;
   /** Voir `echangeEnCours`. */
   echange?: number;
   /** Position et coup de l'adversaire juste avant. Sert à reconnaître une tactique que ce coup permettait. */
@@ -230,11 +230,10 @@ interface Demande {
 const jouerUci = (jeu: Chess, u: string) => jeu.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
 
 export function expliquer(demande: Demande): Explication {
-  const { fenAvant, uci, couleur, avant, apres, tutoyer, echange = 0 } = demande;
+  const { fenAvant, uci, couleur, avant, apres, qui, echange = 0 } = demande;
   const t = T().explication;
   const camp = couleur === 'white' ? 'w' : 'b';
   const signe = couleur === 'white' ? 1 : -1;
-  const qui: Sujet = tutoyer ? 'tu' : couleur;
 
   const jeu = new Chess(fenAvant);
   const meilleurUci = avant.suite[0];
@@ -274,13 +273,13 @@ export function expliquer(demande: Demande): Explication {
   // Ce que le coup joué coûte, du plus grave au moins grave.
   if (apres.evaluation.type === 'mate') return { ...fin, fiche: 'matPermis', consequence: t.permetMat };
   const matContre = apres.evaluation.type === 'mat' && apres.evaluation.valeur * signe < 0 ? Math.abs(apres.evaluation.valeur) : 0;
-  if (matContre) return { ...fin, fiche: 'matPermis', consequence: matContre === 1 ? t.matAvec(rep) : t.matForce(rep, matContre) };
+  if (matContre) return { ...fin, fiche: 'matPermis', consequence: matContre === 1 ? t.matAvec(qui, rep) : t.matForce(qui, rep, matContre) };
 
   // La réponse de l'adversaire est un fait : on la dit toujours, avec ce qu'elle prend.
   const prise = reponse?.captured;
   // Ce que la réponse fait sur l'échiquier : souvent, c'est toute l'explication.
   const faits = reponse && !prise ? lireFaits(joue.after, reponseUci!).filter((f) => f.quoi !== 'sort' && f.quoi !== 'roque') : [];
-  const debut = reponse ? t.reponse(rep, prise ? { piece: prise, case: caseDeLaPrise(reponse), vientDeJouer: reponse.to === joue.to } : null, faits) : '';
+  const debut = reponse ? t.reponse(qui, rep, prise ? { piece: prise, case: caseDeLaPrise(reponse), vientDeJouer: reponse.to === joue.to } : null, faits) : '';
   if (matPourMoi) return { ...fin, fiche: 'matManque', perte: !!prise, consequence: phrases(t.laissePasserMat, prise && debut) };
 
   // Une tactique reconnue dans la suite de l'adversaire, puis dans la nôtre.
@@ -338,7 +337,7 @@ export function expliquer(demande: Demande): Explication {
 }
 
 /** Explique le demi-coup `n` d'une partie analysée. */
-export function expliquerCoupDe(partie: PartieLue, a: Analyse, n: number, tutoyer: boolean): Explication {
+export function expliquerCoupDe(partie: PartieLue, a: Analyse, n: number, qui: Sujet): Explication {
   const c = partie.coups[n - 1];
   const fen = (k: number) => (k ? partie.coups[k - 1].fen : partie.fenDepart);
   return expliquer({
@@ -347,7 +346,7 @@ export function expliquerCoupDe(partie: PartieLue, a: Analyse, n: number, tutoye
     couleur: c.couleur,
     avant: a.positions[n - 1],
     apres: a.positions[n],
-    tutoyer,
+    qui,
     echange: echangeEnCours(partie, n - 1, c.couleur === 'white' ? 'w' : 'b'),
     precedent: n > 1 ? { fen: fen(n - 2), uci: partie.coups[n - 2].uci } : null,
     sorties: new Set(partie.coups.slice(0, n - 1).flatMap((x) => (x.couleur === c.couleur ? [x.uci.slice(2, 4)] : []))),
@@ -414,7 +413,7 @@ function chercherIdee(
     const m = phraseMenace(d.menaces.contre, san.fen(), camp === 'w' ? 'b' : 'w');
     // La réponse attaquait déjà cette pièce : la phrase habituelle le dit aussi bien.
     const deja = d.menaces.contre.mat === null && faits.some((f) => (f.quoi === 'attaque' ? f.cible.case : '') === d.menaces!.contre!.suite[0].slice(2, 4));
-    if (m && !deja) return { reponse: i.adversaireMenace(rep, m), fiche: d.menaces.contre.mat !== null ? 'matPermis' : 'menace' };
+    if (m && !deja) return { reponse: i.adversaireMenace(qui, rep, m), fiche: d.menaces.contre.mat !== null ? 'matPermis' : 'menace' };
   }
   const meilleurUci = d.avant.suite[0];
   if (!meilleurUci) return null;

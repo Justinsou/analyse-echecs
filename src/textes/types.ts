@@ -6,8 +6,14 @@ export type Bascule = 'grosPerdu' | 'egalise' | 'renverse' | 'egalPerdu' | 'pire
 
 export type Langue = 'fr' | 'en';
 
-/** À qui on parle : la personne elle-même, ou un des deux camps. */
-export type Sujet = 'tu' | Couleur;
+/**
+ * Qui a joué : la personne (« tu »), son adversaire (« lui »), ou un camp quand on ne suit personne.
+ * On ne dit jamais « l'adversaire » sans savoir de qui : la réponse à un coup de « lui », c'est « tu » qui la joues.
+ */
+export type Sujet = 'tu' | 'lui' | Couleur;
+
+/** L'autre joueur. */
+export const enFace = (qui: Sujet): Sujet => ({ tu: 'lui', lui: 'tu', white: 'black', black: 'white' } as const)[qui];
 
 /** Une pièce nommée avec sa case. */
 export interface Cible {

@@ -10,7 +10,7 @@ import { createServer, preview } from 'vite';
 const captures = process.argv[2] ?? 'captures';
 mkdirSync(captures, { recursive: true });
 const vite = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' });
-const { ARCHIVES, DECEMBRE, OCTOBRE } = await vite.ssrLoadModule('/tests/fixtures.ts');
+const { ADVERSE, ARCHIVES, DECEMBRE, OCTOBRE } = await vite.ssrLoadModule('/tests/fixtures.ts');
 await vite.close();
 const serveur = await preview({ preview: { port: 4179 }, logLevel: 'error' });
 const base = 'http://localhost:4179/';
@@ -336,6 +336,76 @@ const essais = {
     await page.screenshot({ path: `${captures}/en-entrainement.png` });
     assert.equal(await debordement(page), 0);
     assert.deepEqual(page.erreurs, []);
+  },
+  async 'conseils et flèches : toujours à la personne, jamais à son adversaire'() {
+    /** Flèches affichées : couleur du trait et case de départ. Pièces transparentes : la case. */
+    const dessins = (page) =>
+      page.evaluate(() => {
+        const r = document.querySelector('cg-board').getBoundingClientRect();
+        const noir = document.querySelector('.cg-wrap').classList.contains('orientation-black');
+        const nom = (x, y) => {
+          const [c, l] = [Math.floor(((x - r.left) / r.width) * 8), Math.floor(((y - r.top) / r.height) * 8)];
+          return 'abcdefgh'[noir ? 7 - c : c] + (noir ? l + 1 : 8 - l);
+        };
+        const fleches = [...document.querySelectorAll('.cg-shapes line')].map((e) => {
+          const p = new DOMPoint(e.x1.baseVal.value, e.y1.baseVal.value).matrixTransform(e.getScreenCTM());
+          return `${/meilleur/.test(e.getAttribute('marker-end')) ? 'vert' : 'rouge'} ${nom(p.x, p.y)}`;
+        });
+        const pieces = [...document.querySelectorAll('cg-auto-pieces piece')].map((e) => {
+          const b = e.getBoundingClientRect();
+          return `transparent ${nom(b.left + b.width / 2, b.top + b.height / 2)}`;
+        });
+        return [...fleches, ...pieces];
+      });
+    const ouvrir = async (pgn, langue, suivi) => {
+      const page = await nouvelle({ locale: `${langue}-CA`, reducedMotion: 'reduce' });
+      if (suivi) await page.addInitScript(() => localStorage.setItem('dernier-nom', 'joueur-test'));
+      await page.goto(base);
+      await page.locator('.coller summary').first().click();
+      await page.locator('#pgn').fill(pgn);
+      await page.locator('.coller form button[type=submit]').click();
+      await analyseFinie(page);
+      await page.locator('.coup').first().click();
+      return page;
+    };
+    const carte = (page) => page.locator('.carte-coup').innerText();
+
+    // La personne a les Blancs, les Noirs viennent de se tromper.
+    const blancs = await ouvrir(ADVERSE.pgn('Nc7'), 'fr', true);
+    assert.match(await carte(blancs), /C'est une erreur de ton adversaire[^]*Ta meilleure réponse est Cc7[^]*C'est ce que tu as joué/);
+    assert.doesNotMatch(await carte(blancs), /Il fallait jouer|Bons coups possibles|Ton adversaire répond/);
+    assert.deepEqual(await dessins(blancs), ['vert e8'], 'une seule flèche, sa réponse à elle');
+    assert.match(await blancs.locator('.graphique [role=slider]').getAttribute('aria-valuetext'), /ton adversaire/);
+    await blancs.getByRole('button', { name: 'Voir ta réponse' }).click();
+    assert.match((await dessins(blancs))[0], /^rouge/, "la suite montre sa réponse, puis le coup de l'autre en rouge");
+    await blancs.getByRole('button', { name: 'Revenir à la partie' }).click();
+    await blancs.getByText('Ce que ton adversaire pouvait jouer de mieux').click();
+    await blancs.getByText('ses chances de gagner, pas les tiennes').waitFor();
+    // Son propre coup : on lui parle à elle.
+    await blancs.locator('.coup').nth(1).click();
+    assert.doesNotMatch(await carte(blancs), /ton adversaire/i);
+    // « Ses erreurs » : pas de conseil, et l'entraînement dit pour qui on joue.
+    await blancs.getByRole('button', { name: 'Ses erreurs' }).click();
+    await blancs.keyboard.press('Home');
+    assert.match(await carte(blancs), /Les erreurs de ton adversaire/);
+    assert.doesNotMatch(await carte(blancs), /Conseil/);
+    assert.match(await blancs.locator('.graphique figcaption').innerText(), /de ton adversaire/);
+    await blancs.getByRole('button', { name: "M'entraîner sur ces erreurs" }).click();
+    assert.match(await carte(blancs), /Joue à la place de ton adversaire/);
+
+    // Les mêmes positions, couleurs échangées et en anglais.
+    const noirs = await ouvrir(ADVERSE.miroir, 'en', true);
+    assert.match(await carte(noirs), /This is your opponent's mistake[^]*Your best reply is Nc2/);
+    assert.deepEqual(await dessins(noirs), ['vert e1']);
+
+    // Personne de suivi : les deux camps ont leur nom. Le fou n'est plus en c8, alors aucune flèche n'en part.
+    const personne = await ouvrir(ADVERSE.pgn('Nc7'), 'fr', false);
+    assert.match(await carte(personne), /Il fallait jouer Ff\d[^]*Les Blancs répondent Cc7/);
+    assert.doesNotMatch(await carte(personne), /adversaire|\btu\b|\bta\b/i);
+    const [rouge, transparent] = await dessins(personne);
+    assert.equal(rouge, 'rouge e8');
+    assert.match(transparent, /^transparent f\d$/);
+    for (const p of [blancs, noirs, personne]) assert.deepEqual(p.erreurs, []);
   },
 };
 

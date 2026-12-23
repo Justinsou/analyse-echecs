@@ -3,15 +3,19 @@ import type { PieceSymbol } from 'chess.js';
 import type { Couleur } from '../lib/evaluation.ts';
 import type { Conseil } from '../lib/position.ts';
 import type { Textes } from './fr.ts';
-import type { Bascule, Cible, CoupADire, Fait, Sujet } from './types.ts';
+import { enFace, type Bascule, type Cible, type CoupADire, type Fait, type Sujet } from './types.ts';
 
 const NAMES: Record<PieceSymbol, string> = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' };
 const the = (p: PieceSymbol) => `the ${NAMES[p]}`;
 const at = (c: Cible) => `${the(c.piece)} on ${c.case}`;
 const place = (p: [PieceSymbol, string][]) => p.map(([piece, s]) => `${NAMES[piece]} ${s}`).join(', ');
 const side = (c: Couleur) => (c === 'white' ? 'White' : 'Black');
-/** « you lose » or « White loses ». */
-const v = (who: Sujet, you: string, it: string) => (who === 'tu' ? `you ${you}` : `${side(who)} ${it}`);
+/** « you », « your opponent » or « White ». */
+const nom = (who: Sujet) => (who === 'tu' ? 'you' : who === 'lui' ? 'your opponent' : side(who));
+/** Possessive: your, your opponent's, White's. */
+const whose = (who: Sujet) => (who === 'tu' ? 'your' : `${nom(who)}'s`);
+/** « you lose », « your opponent loses » or « White loses ». */
+const v = (who: Sujet, you: string, it: string) => `${nom(who)} ${who === 'tu' ? you : it}`;
 const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const typeOf = (type: string) => ({ rapid: 'rapid ', blitz: 'blitz ', bullet: 'bullet ', daily: 'daily ' } as Record<string, string>)[type] ?? '';
@@ -57,40 +61,40 @@ function list(pieces: PieceSymbol[]): string {
 
 const against = (p: PieceSymbol[]) => (p.length ? ` for ${list(p)}` : '');
 const then = (move: string, later: boolean) => (later ? `Then ${move}` : move);
-const chances = (who: Sujet) => (who === 'tu' ? 'Your winning chances' : `${side(who)}'s winning chances`);
+const chances = (who: Sujet) => `${cap(whose(who))} winning chances`;
 
 function shifted(b: Bascule, who: Sujet): string {
   const had = v(who, 'had', 'had');
   return {
-    grosPerdu: `${who === 'tu' ? 'your' : `${side(who)}'s`} big advantage is almost gone`,
+    grosPerdu: `${whose(who)} big advantage is almost gone`,
     egalise: `${had} the advantage and the game is even again`,
-    renverse: `${had} the advantage, and now the opponent has it`,
-    egalPerdu: 'the game was even and the opponent now has the advantage',
-    pire: "the opponent's advantage is bigger than before",
-    reste: `${who === 'tu' ? 'your' : `${side(who)}'s`} advantage is smaller than before`,
+    renverse: `${had} the advantage, and now ${v(enFace(who), 'have', 'has')} it`,
+    egalPerdu: `the game was even and ${v(enFace(who), 'now have', 'now has')} the advantage`,
+    pire: `${whose(enFace(who))} advantage is bigger than before`,
+    reste: `${whose(who)} advantage is smaller than before`,
   }[b];
 }
 
 function sayPosition(c: Conseil, who: Sujet): string {
-  const you = who === 'tu';
-  const your = you ? 'your' : `${side(who)}'s`;
-  const name = you ? 'you' : side(who);
+  const your = whose(who);
+  const name = nom(who);
+  const other = enFace(who);
   switch (c.quoi) {
     case 'pionLaisse': return 'Nothing was defending that pawn.';
     case 'pionLibre': return 'Nothing was defending that pawn.';
     case 'chasse': return `That piece has to move, and ${v(who, 'lose', 'loses')} a move.`;
-    case 'chasser': return `The opponent has to move that piece, and ${v(who, 'gain', 'gains')} a move.`;
-    case 'pionPasseAdverse': return `This move gives the opponent a passed pawn on ${c.case}: no pawn can stop it any more.`;
+    case 'chasser': return `${cap(v(other, 'have', 'has'))} to move that piece, and ${v(who, 'gain', 'gains')} a move.`;
+    case 'pionPasseAdverse': return `This move gives ${nom(other)} a passed pawn on ${c.case}: no pawn can stop it any more.`;
     case 'pousserPasse': return `This move pushes ${your} passed pawn, which no enemy pawn can stop.`;
     case 'creerPasse': return `This move gives ${name} a passed pawn, which no enemy pawn can stop.`;
-    case 'bloquerPasse': return `This move blocks the opponent's passed pawn on ${c.case}.`;
-    case 'roiDecouvert': return `${cap(v(who, 'push', 'pushes'))} a pawn that was protecting ${you ? 'your' : 'the'} king.`;
-    case 'septieme': return `This move brings ${your} rook into the enemy camp, on the second to last rank.`;
+    case 'bloquerPasse': return `This move blocks ${whose(other)} passed pawn on ${c.case}.`;
+    case 'roiDecouvert': return `${cap(v(who, 'push', 'pushes'))} a pawn that was protecting ${who === 'tu' ? 'your' : 'the'} king.`;
+    case 'septieme': return `This move brings ${your} rook into ${other === 'tu' ? 'your' : 'the enemy'} camp, on the second to last rank.`;
     case 'colonneOuverte': return `This move puts ${your} rook on the ${c.colonne}-file, which has no pawns left.`;
-    case 'retard': return `The opponent already has ${c.lui} knights and bishops out, and ${v(who, 'have', 'has')} ${c.moi || 'none'}.`;
+    case 'retard': return `${cap(v(other, 'already have', 'already has'))} ${c.lui} knights and bishops out, and ${v(who, 'have', 'has')} ${c.moi || 'none'}.`;
     case 'attaquerCentre': return `This move pushes a pawn in the centre and attacks the pawn on ${c.case}.`;
     case 'roiActif': return 'Without queens, the king becomes a strong piece. This move brings it closer to the centre.';
-    case 'paireDeFous': return `${cap(v(who, 'trade', 'trades'))} a bishop for a knight. The opponent keeps both bishops, and ${v(who, 'have', 'has')} only one.`;
+    case 'paireDeFous': return `${cap(v(who, 'trade', 'trades'))} a bishop for a knight. ${cap(v(other, 'keep', 'keeps'))} both bishops, and ${v(who, 'have', 'has')} only one.`;
     case 'meilleureCase': return `On ${c.vers}, ${the(c.piece)} has ${c.m} safe squares to go to. On ${c.de}, it has ${c.n || 'none'}.`;
     case 'echanger': return `${cap(v(who, 'have', 'has'))} more material. Trading pieces makes the game simpler.`;
   }
@@ -274,13 +278,21 @@ export const en: Textes = {
     voirPrefere: 'See the preferred move',
     bonsCoups: 'Good moves here',
     compare: 'Stockfish is comparing the possible moves.',
-    seulBon: 'Stockfish sees only one good move here. The others lose more of your chances.',
+    seulBon: 'Stockfish sees only one good move here. Every other move costs more winning chances.',
     coupJoue: 'played',
+    sonCoup: (mistake) => (mistake ? "This is your opponent's mistake. Here is how to use it." : "This is your opponent's move."),
+    tuLasJoue: "That's what you played.",
+    tuAsJoue: (move) => `In the game, you played ${move}.`,
+    voirTaReponse: 'See your reply',
+    alaPlace: 'What your opponent could have played instead',
+    sesChances: 'The percentages are their winning chances, not yours.',
+    sesErreursTitre: "Your opponent's mistakes",
+    deLui: 'your opponent',
     passent: (who, before, after) => `${chances(who)} go from ${before} to ${after}.`,
     dejaJouee: (who, left) => `The game was already decided. ${chances(who)} stay at ${left}.`,
     minime: 'The gap between the two is tiny.',
-    matDejaForce: "The opponent already had a forced mate. This move doesn't change the result.",
-    dejaPerdue: 'The game was already lost according to Stockfish.',
+    matDejaForce: (who) => `${cap(v(enFace(who), 'already had', 'already had'))} a forced mate. This move doesn't change the result.`,
+    dejaPerdue: (who) => (who === 'lui' ? 'The game was already won for you according to Stockfish.' : 'The game was already lost according to Stockfish.'),
     avec: (move) => `With ${move}`,
     apres: (move) => `After ${move}`,
     suite: 'The line calculated by Stockfish. Press Next to see it move by move.',
@@ -304,6 +316,7 @@ export const en: Textes = {
       const where = { debut: 'in the first ten moves', milieu: 'between move 11 and move 25', fin: 'after move 25' }[when];
       return n === of ? `They all come ${where}.` : `${n} of ${of} come ${where}.`;
     },
+    sesOccasions: (n) => (n === 1 ? 'Once, their mistake comes right after one of yours.' : `${n} times, their mistake comes right after one of yours.`),
     occasions: (n) =>
       n === 1 ? 'Once, the mistake comes right after a mistake by the other player: a missed chance.' : `${n} times, the mistake comes right after a mistake by the other player: missed chances.`,
     conseil: 'Tip. ',
@@ -319,7 +332,7 @@ export const en: Textes = {
     ouiAussi: (move) => `Yes, ${move} is good too`,
     cestLeCoup: "That's Stockfish's move. ",
     reponse: 'The answer',
-    aJouer: (who) => (who === 'tu' ? "It's your turn" : `${side(who)} to move`),
+    aJouer: (who) => (who === 'tu' ? "It's your turn" : who === 'lui' ? "Play for your opponent" : `${side(who)} to move`),
     verificationDe: (move) => `Checking ${move}`,
     pas: (move) => `Not ${move}`,
     regarde: 'Stockfish is looking at your move.',
@@ -349,10 +362,14 @@ export const en: Textes = {
     reprend: (move, who, what) => `In the line after ${move}, ${v(who, 'win back', 'wins back')} ${what ? list(what) : MATERIAL}.`,
     gagne: (move, who, what, cost = []) => `In the line after ${move}, ${v(who, 'win', 'wins')} ${what ? list(what) + against(cost) : MATERIAL}.`,
     permetMat: 'This move allows checkmate.',
-    matAvec: (move) => `The opponent mates with ${move}.`,
-    matForce: (move, n) => `The opponent can force mate in ${n}. It starts with ${move}.`,
-    reponse(move, taken, facts) {
-      const start = `The opponent replies ${move}`;
+    matAvec: (who, move) => `${cap(v(enFace(who), 'can checkmate', 'mates'))} with ${move}.`,
+    matForce: (who, move, n) => `${cap(nom(enFace(who)))} can force mate in ${n}. It starts with ${move}.`,
+    reponse(who, move, taken, facts) {
+      if (who === 'lui') {
+        const what = taken ? [`takes ${taken.vientDeJouer ? `${the(taken.piece)} that just moved` : at(taken)}`] : facts.slice(0, 2).map(does);
+        return `Your best reply is ${move}${what.length ? `, which ${what.join(' and ')}` : ''}.`;
+      }
+      const start = `${cap(v(enFace(who), 'reply', 'replies'))} ${move}`;
       if (taken) return `${start} and takes ${taken.vientDeJouer ? `${the(taken.piece)} that just moved` : at(taken)}.`;
       const [one, two] = facts;
       if (!one) return `${start}.`;
@@ -362,7 +379,7 @@ export const en: Textes = {
     laissePasserMat: 'This move misses a forced mate.',
     perd: (who) => `In the line that follows, ${v(who, 'lose', 'loses')} ${MATERIAL}.`,
     aPerdu: (who, what, gain) => `By the end of the line, ${v(who, 'have lost', 'has lost')} ${list(what)}${against(gain)}.`,
-    reprendPasTout: (who) => `${cap(v(who, "don't win back", "doesn't win back"))} everything the other player just took.`,
+    reprendPasTout: (who) => `${cap(v(who, "don't win back", "doesn't win back"))} everything ${nom(enFace(who))} just took.`,
     rateGain: (who) => `${cap(v(who, 'miss', 'misses'))} a chance to win material.`,
     plusDeRoque: (who) => `${cap(v(who, 'can no longer', 'can no longer'))} castle.`,
     rienPerdu: (atTheEnd, who, shift) => `${atTheEnd ? 'By the end of the line nothing is lost' : 'Nothing is lost right away'}, but ${shift ? shifted(shift, who) : 'the position gets worse'}.`,
@@ -384,10 +401,10 @@ export const en: Textes = {
     menaceMat: (move, n) => (n > 1 ? `threatens mate in ${n}, starting with ${move}` : `threatens checkmate with ${move}`),
     menacePrise: (target) => `threatens to take ${at(target)}`,
     menaceGain: (move, what) => `threatens ${move}, which would win ${list(what)}`,
-    adversaireMenace: (move, threat) => `The opponent replies ${move} and ${threat}.`,
+    adversaireMenace: (who, move, threat) => (who === 'lui' ? `Your best reply is ${move}, which ${threat}.` : `${cap(v(enFace(who), 'reply', 'replies'))} ${move} and ${threat}.`),
     bonCoupMenace: (threat) => `This move ${threat}.`,
     mauvaisePrise: (samePiece) => (samePiece ? 'It was the right capture, but with the wrong pawn.' : 'It was the right capture, but with the wrong piece.'),
-    roiSort: (who, move) => `In the line that follows, ${who === 'tu' ? 'your king' : `${side(who)}'s king`} plays ${move} and ${v(who, 'can no longer', 'can no longer')} castle.`,
+    roiSort: (who, move) => `In the line that follows, ${whose(who)} king plays ${move} and ${v(who, 'can no longer', 'can no longer')} castle.`,
     dameTot: (who) => `${cap(v(who, 'bring', 'brings'))} the queen out while other pieces are still waiting.`,
     pionInutile: (who) => `${cap(v(who, 'push', 'pushes'))} a pawn instead of bringing out a piece.`,
     pionCentre: (who) => `${cap(v(who, 'push', 'pushes'))} a side pawn instead of playing in the centre.`,

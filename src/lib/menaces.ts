@@ -105,7 +105,7 @@ async function menacesDuCoup(moteur: Moteur, fenAvant: string, uci: string, avan
 
 /** Demi-coups dont l'explication reste générale : ceux où une menace peut aider. */
 export function coupsSansRaison(partie: PartieLue, analyse: Analyse): number[] {
-  return analyse.coups.flatMap((c, i) => (c.niveau && expliquerCoupDe(partie, analyse, i + 1, false).generale ? [i + 1] : []));
+  return analyse.coups.flatMap((c, i) => (c.niveau && expliquerCoupDe(partie, analyse, i + 1, partie.coups[i].couleur).generale ? [i + 1] : []));
 }
 
 /** Cherche les menaces des erreurs demandées, en partageant le travail entre les moteurs. */

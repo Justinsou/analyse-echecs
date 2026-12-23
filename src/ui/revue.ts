@@ -293,7 +293,10 @@ export function ecranRevue(options: OptionsRevue): Revue {
       const prochaine = suite.etapes[suite.index];
       if (prochaine) {
         const [orig, dest] = cases(prochaine.uci);
-        fleches.push({ orig, dest, brush: suite.genre === 'bonne' ? 'meilleur' : 'reponse' });
+        const joueur = fen.split(' ')[1] === 'w' ? 'white' : 'black';
+        // Quand on suit une personne, ses coups sont en vert et ceux de l'autre en rouge, dans toutes les suites.
+        const bon = options.cestToi ? joueur === options.vue : suite.genre === 'bonne';
+        fleches.push({ orig, dest, brush: bon ? 'meilleur' : 'reponse' });
       }
     } else if (essai) {
       const pose = essai.etape && essai.statut !== 'rate' ? essai.etape : null;
@@ -302,20 +305,18 @@ export function ecranRevue(options: OptionsRevue): Revue {
       dernier = pose?.uci ?? precedent?.uci;
       echec = pose?.echec ?? precedent?.echec ?? false;
       if (essai.statut === 'reponse' || essai.statut === 'bon') {
-        const [orig, dest] = cases(analyse!.positions[demiCoup - 1].suite[0]);
-        fleches.push({ orig, dest, brush: 'meilleur' });
+        fleches.push(...montrerMeilleur(fen, analyse!.positions[demiCoup - 1].suite[0]));
       }
     } else if (analyse && coup && !['meilleur', 'force'].includes(analyse.coups[demiCoup - 1].note)) {
+      const aLui = sujet(coup.couleur) === 'lui';
       const reponse = analyse.positions[demiCoup].suite[0];
       if (reponse && analyse.coups[demiCoup - 1].niveau) {
         const [orig, dest] = cases(reponse);
-        fleches.push({ orig, dest, brush: 'reponse' });
+        // Vert : ce qui est bon pour la personne. Après une erreur de l'adversaire, c'est sa réponse à elle.
+        fleches.push({ orig, dest, brush: aLui ? 'meilleur' : 'reponse' });
       }
       const meilleur = analyse.positions[demiCoup - 1].suite[0];
-      if (meilleur) {
-        const [orig, dest] = cases(meilleur);
-        fleches.push({ orig, dest, brush: 'meilleur' });
-      }
+      if (meilleur && !aLui) fleches.push(...montrerMeilleur(fen, meilleur));
     }
     const aToi = essai?.statut === 'cherche' || essai?.statut === 'rate';
 
@@ -365,6 +366,22 @@ export function ecranRevue(options: OptionsRevue): Revue {
     marquerCoupCourant();
   }
 
+  /**
+   * Le coup qu'il fallait jouer, dessiné sur la position d'après. La pièce qui devait bouger est souvent celle qui vient de jouer :
+   * une flèche partirait alors d'une case vide. On montre plutôt la pièce, transparente, là où elle devait aller.
+   */
+  function montrerMeilleur(fen: string, uci: string): DrawShape[] {
+    const [orig, dest] = cases(uci);
+    const avant = new Chess(fenDe(demiCoup - 1)).get(orig as 'a1');
+    const ici = new Chess(fen, { skipValidation: true });
+    if (!avant) return [];
+    if (ici.get(orig as 'a1')?.color === avant.color) return [{ orig, dest, brush: 'meilleur' }];
+    const rond: DrawShape = { orig: dest, brush: 'meilleur' };
+    if (ici.get(dest as 'a1')) return [rond];
+    const role = ({ p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' } as const)[(uci[4] as 'q' | undefined) ?? avant.type];
+    return [rond, { orig: dest, piece: { role, color: avant.color === 'w' ? 'white' : 'black' } }];
+  }
+
   function poserJeton(note: Note | null, arrivee = ''): void {
     jeton.hidden = !note;
     if (!note) return;
@@ -398,8 +415,8 @@ export function ecranRevue(options: OptionsRevue): Revue {
     return `${c.numero}${c.couleur === 'white' ? '.' : '...'} ${san(c.san)}`;
   }
 
-  /** « Tu » pour la personne, « les Noirs » pour l'autre joueur. */
-  const sujet = (c: Couleur): Sujet => (options.cestToi && c === options.vue ? 'tu' : c);
+  /** « Tu » pour la personne, « ton adversaire » pour l'autre joueur, « les Noirs » quand on ne suit personne. */
+  const sujet = (c: Couleur): Sujet => (options.cestToi ? (c === options.vue ? 'tu' : 'lui') : c);
 
   /** « Cd7 (le cavalier va en d7) » : la notation, puis les mots pour qui ne la lit pas. */
   function coupEnMots(e: EtapeSuite, classe: string): Node[] {
@@ -407,7 +424,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
   }
 
   function expliquerCoup(n: number): Explication {
-    return expliquerCoupDe(partie, analyse!, n, sujet(partie.coups[n - 1].couleur) === 'tu');
+    return expliquerCoupDe(partie, analyse!, n, sujet(partie.coups[n - 1].couleur));
   }
 
   let ficheOuverte: IdFiche | null = null;
@@ -436,7 +453,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
     else if (essai) carte.replaceChildren(...carteEssai());
     else if (demiCoup === 0) carte.replaceChildren(...carteBilan());
     else carte.replaceChildren(...carteCoup());
-    if (demiCoup || suite) annonce.textContent = [...carte.querySelectorAll('h2, .niveau, p:not(.fiche p)')].map((e) => e.textContent).join(', ');
+    if (demiCoup || suite) annonce.textContent = [...carte.querySelectorAll('h2, .niveau, p:not(details p)')].map((e) => e.textContent).join(', ');
   }
 
   function carteSuite(): Node[] {
@@ -519,6 +536,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
     const a = analyse?.coups[demiCoup - 1];
     const titre = h('h2', {}, nomDuCoup(demiCoup));
     if (!analyse || !a) return [titre];
+    if (sujet(coup.couleur) === 'lui') return carteAdverse(titre);
     if (!a.niveau) {
       const avant = fenDe(demiCoup - 1);
       const prefere = lireSuite(avant, analyse.positions[demiCoup - 1].suite.slice(0, 1))[0];
@@ -548,6 +566,38 @@ export function ecranRevue(options: OptionsRevue): Revue {
       propositions(demiCoup),
       ...fiche(x.fiche),
     ];
+  }
+
+  /** Un coup de l'adversaire. D'abord ce que la personne pouvait en faire. Ce que l'autre avait de mieux reste fermé : ce n'est pas un conseil pour elle. */
+  function carteAdverse(titre: HTMLElement): Node[] {
+    const n = demiCoup;
+    const a = analyse!.coups[n - 1];
+    const x = expliquerCoup(n);
+    const reponse = a.niveau ? analyse!.positions[n].suite[0] : undefined;
+    const suivant = partie.coups[n];
+    const avant = fenDe(n - 1);
+    const prefere = a.estLeMeilleur ? undefined : lireSuite(avant, analyse!.positions[n - 1].suite.slice(0, 1))[0];
+    const chancesDuJoueurSuivi = vue === options.vue ? t.passent('tu', texteChances(100 - a.avant), texteChances(100 - a.apres)) : t.passent('lui', texteChances(a.avant), texteChances(a.apres));
+    const garder = (...e: (Node | false | null | undefined | '')[]) => e.filter((y): y is Node => !!y);
+    const remplir = () => garder(
+      h('p', {}, t.prefere, ...coupEnMots(prefere!, 'bon'), '. ', (a.niveau && x.gain) || (direEffet(avant, prefere!.uci) ?? '')),
+      ...(a.niveau ? [] : suiteDuCorrect(n)),
+      h('div', { class: 'actions' }, bouton(t.voirPrefere, () => voirSuite('bonne'))),
+      propositions(n),
+      h('p', { class: 'aide' }, t.sesChances),
+    );
+    const mieux = prefere && a.note !== 'force' ? (h('details', { class: 'coller fiche a-la-place' }, h('summary', {}, t.alaPlace)) as HTMLDetailsElement) : null;
+    // Les autres coups se calculent seulement si la personne ouvre le bloc.
+    mieux?.addEventListener('toggle', () => mieux.open && mieux.childElementCount === 1 && mieux.append(...remplir()));
+    return garder(
+      h('div', { class: 'titre-coup' }, titre, a.niveau ? marqueNiveau(a.niveau, true) : marqueNote(a.note, true), a.niveau && repere),
+      h('p', { class: 'a-lui' }, t.sonCoup(!!reponse)),
+      a.niveau && h('p', {}, x.consequence),
+      reponse && suivant && h('p', {}, suivant.uci === reponse ? t.tuLasJoue : t.tuAsJoue(san(suivant.san))),
+      a.niveau && !a.mat && h('p', { class: 'aide' }, chancesDuJoueurSuivi),
+      reponse && h('div', { class: 'actions' }, bouton(t.voirTaReponse, () => voirSuite('mauvaise'))),
+      mieux,
+    );
   }
 
   let attente = 0;
@@ -600,9 +650,9 @@ export function ecranRevue(options: OptionsRevue): Revue {
     const aide = (texte: string) => h('p', { class: 'aide' }, texte);
     if (a.note === 'bon') return [aide(t.minime)];
     const contre = (p: { evaluation: Evaluation }) => p.evaluation.type === 'mat' && p.evaluation.valeur > 0 === (couleur === 'black');
-    if (contre(analyse!.positions[n - 1])) return [aide(t.matDejaForce)];
+    if (contre(analyse!.positions[n - 1])) return [aide(t.matDejaForce(sujet(couleur)))];
     const x = expliquerCoup(n);
-    if (contre(analyse!.positions[n])) return [h('p', {}, x.consequence), aide(t.dejaPerdue)];
+    if (contre(analyse!.positions[n])) return [h('p', {}, x.consequence), aide(t.dejaPerdue(sujet(couleur)))];
     const [avant, apres] = [texteChances(a.avant), texteChances(a.apres)];
     return [
       ...(x.perte ? [h('p', {}, x.consequence)] : []),
@@ -641,14 +691,16 @@ export function ecranRevue(options: OptionsRevue): Revue {
       return [h('h2', {}, t.depart), h('p', { class: 'aide' }, t.patience)];
     }
     const r = resumer(partie, analyse, vue);
-    const titre = h('h2', {}, t.aRetenir);
+    const lui = sujet(vue) === 'lui';
+    const titre = h('h2', {}, lui ? t.sesErreursTitre : t.aRetenir);
     const siens = partie.coups.filter((c) => c.couleur === vue).length;
     if (!r.total) return [titre, ...blocTournant(), h('p', {}, t.sansErreur(siens))];
     const phrases = [t.total(r.total, siens)];
     if (r.moment) phrases.push(r.moment);
-    if (r.occasions) phrases.push(t.occasions(r.occasions));
+    if (r.occasions) phrases.push(lui ? t.sesOccasions(r.occasions) : t.occasions(r.occasions));
     const pires = r.pires.slice(0, 3);
-    const conseil = conseiller(partie, analyse, vue);
+    // Un conseil s'adresse à la personne. Les erreurs de l'adversaire n'en donnent pas.
+    const conseil = lui ? null : conseiller(partie, analyse, vue);
     return [
       titre,
       ...blocTournant(),
