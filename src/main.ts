@@ -15,13 +15,17 @@ import {
   type PartiesDuMois,
 } from './lib/chesscom.ts';
 import { garderAnalyse, garderDerniereVue, garderLangue, garderNom, garderRecente, lireAnalyse, lireDerniereVue, lireLangue, lireNom, toutEffacer } from './lib/memoire.ts';
+import type { MatRate } from './lib/faits.ts';
+import { lireToutes } from './lib/lecteur.ts';
 import { chercherMenaces, coupsSansRaison } from './lib/menaces.ts';
 import { ouvrirMoteur, type Moteur } from './lib/moteur.ts';
 import { aUnePrecedente, pointsDe, type Classement, type Points } from './lib/points.ts';
 import { proposer, type Proposition } from './lib/propositions.ts';
+import { lirePeriode, type Filtre, type Genre, type Periode } from './lib/releve.ts';
 import { ErreurPgn, estTerminee, finSurEchiquier, lirePgn, lireSuite, type PartieLue } from './lib/partie.ts';
 import { APERCU, CODE_SOURCE } from './reglages.ts';
 import { ecranAccueil } from './ui/accueil.ts';
+import { ecranBilan, type Bilan } from './ui/bilan.ts';
 import { choisirLangue, langueActuelle, langueDuNavigateur, T, type Langue } from './textes/index.ts';
 import { h } from './ui/dom.ts';
 import { cleMois, ecranListe, type ContenuListe, type Suivi } from './ui/liste.ts';
@@ -42,6 +46,8 @@ const nouvelles = new Set<string>();
 let actualiserEnDouce: (() => void) | null = null;
 const DELAI_AUTO = 60_000;
 let revue: Revue | null = null;
+/** Le dernier bilan montré. On le garde tel quel, pour y revenir après avoir ouvert une partie. */
+let bilan: { nom: string; cle: string; ecran: Bilan; y: number } | null = null;
 let moteurs: Moteur[] = [];
 /** Redessine l'écran du moment, au même endroit, quand la langue change. */
 let redessiner: () => void = () => {};
@@ -53,11 +59,17 @@ interface Lieu {
   joueur?: string;
   mois?: string;
   partie?: string;
+  /** Période du bilan. Présent seulement sur la page du bilan. */
+  bilan?: string;
+  du?: string;
+  au?: string;
+  parties?: string;
 }
+const CLES = ['joueur', 'mois', 'partie', 'bilan', 'du', 'au', 'parties'] as const;
 
 function lireAdresse(): Lieu {
   const p = new URLSearchParams(location.search);
-  return { joueur: p.get('joueur') ?? undefined, mois: p.get('mois') ?? undefined, partie: p.get('partie') ?? undefined };
+  return Object.fromEntries(CLES.map((c) => [c, p.get(c) ?? undefined]));
 }
 
 function ecrireAdresse(lieu: Lieu, remplacer = false): void {
@@ -90,6 +102,8 @@ function quitterEcran(): AbortSignal {
   arret = new AbortController();
   revue?.detruire();
   revue = null;
+  // Un calcul en cours continue : au retour, le bilan est prêt.
+  if (bilan && document.contains(bilan.ecran.element)) bilan.y = scrollY;
   actualiserEnDouce = null;
   return arret.signal;
 }
@@ -224,6 +238,10 @@ async function allerJoueur(nomBrut: string, cle?: string, idPartie?: string): Pr
         },
         reessayer: () => void allerJoueur(nom, cle, idPartie),
         actualiser: () => void actualiser(),
+        bilan: () => {
+          ecrireAdresse(lieuDuBilan(nom, FILTRE));
+          allerBilan(nom, FILTRE);
+        },
         collerPartie: () => {
           ecrireAdresse({});
           allerAccueil(null, nom, true);
@@ -280,6 +298,8 @@ async function allerJoueur(nomBrut: string, cle?: string, idPartie?: string): Pr
     const vue = lireDerniereVue(nom);
     const recentes = vue === null ? [] : lues.parties.filter((p) => p.fin > vue);
     for (const p of recentes) nouvelles.add(p.id);
+    // Le bilan gardé ne contient pas ces parties.
+    if (recentes.length) fermerBilan();
     if (vue === null || lues.parties[0].fin > vue) garderDerniereVue(nom, lues.parties[0].fin);
     return recentes.length;
   }
@@ -326,9 +346,103 @@ async function allerJoueur(nomBrut: string, cle?: string, idPartie?: string): Pr
   actualiserEnDouce();
 }
 
-function allerPartie(nom: string, mois: Mois | null, p: PartieChessCom): void {
+// ---------- bilan du compte ----------
+const FILTRE: Filtre = { periode: 'recentes', du: '', au: '', genre: 'toutes' };
+const lieuDuBilan = (nom: string, f: Filtre): Lieu => ({
+  joueur: nom,
+  bilan: f.periode,
+  ...(f.periode === 'dates' && { du: f.du, au: f.au }),
+  parties: f.genre === 'toutes' ? undefined : f.genre,
+});
+/** Une adresse écrite à la main peut contenir n'importe quoi : ce qui n'est pas connu est ignoré. */
+function filtreDe(lieu: Lieu): Filtre {
+  const jour = (d?: string) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) ? d : '');
+  return {
+    periode: (['recentes', '30', '90', 'dates'] as Periode[]).find((p) => p === lieu.bilan) ?? 'recentes',
+    du: jour(lieu.du),
+    au: jour(lieu.au),
+    genre: (['classees', 'amicales'] as Genre[]).find((g) => g === lieu.parties) ?? 'toutes',
+  };
+}
+
+function allerBilan(nomBrut: string, filtre: Filtre): void {
+  quitterEcran();
+  const lu = nettoyerNom(nomBrut);
+  if (!lu) return allerAccueil(() => T().problemes.nomInvalide, nomBrut);
+  const nom: string = lu;
+  if (APERCU) return allerAccueil(() => T().problemes.apercu, nom);
+  redessiner = () => {
+    const ici = bilan?.ecran.filtre() ?? filtre;
+    fermerBilan();
+    allerBilan(nom, ici);
+  };
+  const cleDe = (f: Filtre) => JSON.stringify([langueActuelle(), nom, f]);
+  const cle = cleDe(filtre);
+  if (bilan?.cle === cle) {
+    const { ecran, y } = bilan;
+    afficher(ecran.element, T().bilan.titre(nom));
+    scrollTo(0, y);
+    return;
+  }
+  fermerBilan();
+  const retour = () => {
+    ecrireAdresse({ joueur: nom });
+    void allerJoueur(nom);
+  };
+  const ecran = ecranBilan({
+    nom,
+    filtre,
+    lire: async (f, arretBilan, avance) => {
+      if (joueur?.nom !== nom) {
+        joueur = { nom, mois: await listerMois(nom, { signal: arretBilan }) };
+        garderNom(nom);
+      }
+      const tous = joueur.mois;
+      let lues = 0;
+      return lirePeriode(tous, f, Date.now(), async (m) => {
+        const ou = `${nom}/${cleMois(m)}`;
+        let contenu = moisLus.get(ou);
+        if (!contenu) {
+          contenu = await lirePartiesDuMois(nom, m, { signal: arretBilan, frais: m === tous[0] });
+          moisLus.set(ou, contenu);
+          verifies.set(ou, Date.now());
+        }
+        avance((lues += contenu.parties.length));
+        return contenu;
+      });
+    },
+    calculer: async (parties, arretBilan, avance) => lireToutes(parties, arretBilan, avance),
+    message: (e) => message(e)(),
+    changer: (f) => {
+      if (bilan) bilan.cle = cleDe(f);
+      ecrireAdresse(lieuDuBilan(nom, f), true);
+    },
+    ouvrir: (p, m, mat) => {
+      ecrireAdresse({ joueur: nom, mois: cleMois(m), partie: p.id });
+      allerPartie(nom, m, p, mat, true);
+    },
+    retour,
+  });
+  bilan = { nom, cle, ecran, y: 0 };
+  afficher(ecran.element, T().bilan.titre(nom));
+}
+
+function fermerBilan(): void {
+  bilan?.ecran.detruire();
+  bilan = null;
+}
+
+/** `duBilan` : la partie a été ouverte à partir du bilan, et on y revient. */
+function allerPartie(nom: string, mois: Mois | null, p: PartieChessCom, mat?: MatRate, duBilan = false): void {
   nouvelles.delete(p.id);
-  const retour = () => ({
+  const retour = () => duBilan && bilan ? {
+    texte: T().revue.versBilan,
+    action: () => {
+      const f = bilan!.ecran.filtre();
+      ecrireAdresse(lieuDuBilan(nom, f));
+      allerBilan(nom, f);
+    },
+  } : ({
     texte: T().revue.versListe,
     action: () => {
       const cle = mois ? cleMois(mois) : undefined;
@@ -341,7 +455,7 @@ function allerPartie(nom: string, mois: Mois | null, p: PartieChessCom): void {
     partie = lirePgn(p.pgn);
   } catch (e) {
     quitterEcran();
-    redessiner = () => allerPartie(nom, mois, p);
+    redessiner = () => allerPartie(nom, mois, p, mat, duBilan);
     return afficher(
       h(
         'div',
@@ -360,6 +474,7 @@ function allerPartie(nom: string, mois: Mois | null, p: PartieChessCom): void {
     lien: p.url,
     vue: p.couleur,
     cestToi: true,
+    mat,
     defaite: p.resultat === 'perdu' ? { raison: p.raison, type: p.typeCadence } : undefined,
     retour: retour(),
   }), p.resultat === 'perdu' && p.classee && mois ? (signal) => chercherPoints(nom, mois, p, signal) : undefined);
@@ -423,6 +538,7 @@ function allerRevue(partie: PartieLue, id: string | null, presenter: () => Prese
       },
     });
     afficher(revue.element, presentation.titre, !!place);
+    if (presentation.mat && !place) revue.montrerCarte();
     return revue;
   };
   let ecran = monter();
@@ -542,6 +658,8 @@ function habiller(): void {
     lien('Stockfish.js', 'https://github.com/nmrugg/stockfish.js'),
     p.plateau,
     lien('Chessground', 'https://github.com/lichess-org/chessground'),
+    p.mats,
+    lien('chessops', 'https://github.com/niklasf/chessops'),
     p.themes,
     lien('Lichess', 'https://github.com/ornicar/lichess-puzzler'),
     p.photo,
@@ -554,7 +672,8 @@ function habiller(): void {
 // ---------- départ ----------
 function suivreAdresse(): void {
   const lieu = lireAdresse();
-  if (lieu.joueur) void allerJoueur(lieu.joueur, lieu.mois, lieu.partie);
+  if (lieu.joueur && lieu.bilan) allerBilan(lieu.joueur, filtreDe(lieu));
+  else if (lieu.joueur) void allerJoueur(lieu.joueur, lieu.mois, lieu.partie);
   else if (lieu.partie) allerExemple(lieu.partie);
   else allerAccueil();
 }

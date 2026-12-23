@@ -73,6 +73,7 @@ interface Actions {
   ouvrir(p: PartieChessCom): void;
   reessayer(): void;
   actualiser(): void;
+  bilan(): void;
   collerPartie(): void;
 }
 
@@ -144,6 +145,9 @@ function nouvellesDe(suivi: Suivi, maj: number | null, actions: Actions): HTMLEl
   return etat;
 }
 
+const versLeBilan = (actions: Actions) =>
+  h('button', { type: 'button', class: 'vers-bilan', onclick: () => actions.bilan() }, h('strong', {}, T().bilan.ouvrir), h('span', { class: 'detail' }, T().bilan.ouvrirAide));
+
 function corps(contenu: ContenuListe, actions: Actions): HTMLElement {
   const t = T().liste;
   if (contenu.etat === 'chargement') {
@@ -168,7 +172,7 @@ function corps(contenu: ContenuListe, actions: Actions): HTMLElement {
     ? h('p', { class: 'aide' }, t.variantes(variantes))
     : null;
   if (!parties.length) {
-    return h('div', { class: 'vide' }, nouvellesDe(contenu.suivi, contenu.contenu.maj, actions), h('p', {}, t.vide), note);
+    return h('div', { class: 'vide' }, nouvellesDe(contenu.suivi, contenu.contenu.maj, actions), versLeBilan(actions), h('p', {}, t.vide), note);
   }
 
   const ul = h('ul', { class: `parties ${contenu.arrivee ? 'arrivee' : ''}` });
@@ -189,6 +193,7 @@ function corps(contenu: ContenuListe, actions: Actions): HTMLElement {
     'div',
     {},
     nouvellesDe(contenu.suivi, contenu.contenu.maj, actions),
+    versLeBilan(actions),
     h('p', { class: 'aide' }, t.compte(parties.length)),
     ul,
     plus,

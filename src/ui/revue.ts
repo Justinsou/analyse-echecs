@@ -6,6 +6,7 @@ import { Chess } from 'chess.js';
 import { compterNotes, type Analyse } from '../lib/analyse.ts';
 import { chances, classer, type Couleur, type Evaluation, type Note } from '../lib/evaluation.ts';
 import { conseiller, direCoup, direEffet, expliquerCoupDe, resumer, type Explication } from '../lib/explication.ts';
+import { suitesDeMat, type Longueur, type MatRate } from '../lib/faits.ts';
 import { adresseExercices, LIENS } from '../lib/fiches.ts';
 import { lireCoupEcrit, lireSuite, type EtapeSuite, type PartieLue } from '../lib/partie.ts';
 import { trouverTournant, type Points } from '../lib/points.ts';
@@ -29,6 +30,8 @@ export interface OptionsRevue {
   /** Une partie de chess.com que la personne a perdue : pourquoi, et sa cadence. */
   defaite?: { raison: string; type: string };
   retour: { texte: string; action: () => void };
+  /** Un mat raté à chercher en arrivant. */
+  mat?: MatRate;
   /** Où reprendre, quand on refait l'écran dans une autre langue. */
   place?: Place;
   reessayer: () => void;
@@ -41,6 +44,8 @@ export interface OptionsRevue {
 export interface Place {
   demiCoup: number;
   vue: Couleur;
+  /** Vrai si la personne regarde encore le mat raté. */
+  mat: boolean;
 }
 
 /** Où en est la personne quand elle cherche le bon coup elle-même. */
@@ -61,6 +66,8 @@ export interface Revue {
   montrerPoints(points: Points): void;
   echouer(message: string): void;
   place(): Place;
+  /** Au téléphone, place le texte sous le plateau quand il n'est pas visible. */
+  montrerCarte(): void;
   detruire(): void;
 }
 
@@ -80,6 +87,8 @@ export function ecranRevue(options: OptionsRevue): Revue {
   let points: Points | null = null;
   let suite: { genre: 'bonne' | 'mauvaise'; etapes: EtapeSuite[]; index: number } | null = null;
   let essai: Essai | null = null;
+  /** Un mat raté, ouvert à partir du bilan du compte : la position d'avant le coup, et toutes les façons de forcer le mat. Prouvé par les règles, sans moteur. */
+  let mat: { en: Longueur; suites: string[][] } | null = null;
   let enTrain = false;
   let graphique: Graphique | null = null;
   let plateau: Api;
@@ -172,6 +181,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
   function aller(n: number): void {
     suite = null;
     essai = null;
+    mat = null;
     enTrain = false;
     demiCoup = Math.max(0, Math.min(total, n));
     afficher();
@@ -236,7 +246,21 @@ export function ecranRevue(options: OptionsRevue): Revue {
     for (const c of new Chess(fen).moves({ verbose: true })) possibles.set(c.from, [...(possibles.get(c.from) ?? []), c.to]);
     return possibles;
   }
+  function chercherMat(n: number, en: Longueur): void {
+    demiCoup = n;
+    mat = { en, suites: suitesDeMat(fenDe(n - 1), en) };
+    essai = { statut: 'cherche' };
+  }
+  function essayerMat({ suites }: NonNullable<typeof mat>, coup: string): void {
+    // Une promotion qui fait mat peut demander une autre pièce que la dame : on prend celle qui marche.
+    const bonne = suites.find(([premier]) => premier.startsWith(coup));
+    const pion = new Chess(fenDe(demiCoup - 1)).get(coup.slice(0, 2) as 'a1')?.type === 'p';
+    const etape = lireSuite(fenDe(demiCoup - 1), [bonne?.[0] ?? coup + (pion && /[18]$/.test(coup) ? 'q' : '')])[0];
+    if (etape) essai = { statut: bonne ? 'trouve' : 'rate', etape };
+    afficher();
+  }
   async function essayer(orig: string, dest: string): Promise<void> {
+    if (mat && essai) return essayerMat(mat, orig + dest);
     if (!analyse || !essai) return;
     const cible = demiCoup;
     const position = analyse.positions[cible - 1];
@@ -305,7 +329,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
       dernier = pose?.uci ?? precedent?.uci;
       echec = pose?.echec ?? precedent?.echec ?? false;
       if (essai.statut === 'reponse' || essai.statut === 'bon') {
-        fleches.push(...montrerMeilleur(fen, analyse!.positions[demiCoup - 1].suite[0]));
+        fleches.push(...montrerMeilleur(fen, mat ? mat.suites[0][0] : analyse!.positions[demiCoup - 1].suite[0]));
       }
     } else if (analyse && coup && !['meilleur', 'force'].includes(analyse.coups[demiCoup - 1].note)) {
       const aLui = sujet(coup.couleur) === 'lui';
@@ -362,6 +386,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
 
     afficherBarre();
     afficherCarte();
+    element.classList.toggle('cherche-mat', !!mat);
     graphique?.placer(demiCoup);
     marquerCoupCourant();
   }
@@ -461,12 +486,13 @@ export function ecranRevue(options: OptionsRevue): Revue {
     return [
       h('h2', {}, genre === 'bonne' ? t.avec(san(etapes[0].san)) : t.apres(san(etapes[0].san))),
       h('p', { class: 'suite' }, ...etapes.map((e, i) => h('span', { class: i === index - 1 ? 'ici' : '' }, `${san(e.san)} `))),
-      h('p', { class: 'aide' }, t.suite),
+      h('p', { class: 'aide' }, mat ? t.suiteMat : t.suite),
       bouton(t.revenir, () => aller(demiCoup)),
     ];
   }
 
   function carteEssai(): Node[] {
+    if (mat) return carteMat(mat);
     const { statut, etape } = essai!;
     const coup = partie.coups[demiCoup - 1];
     const x = expliquerCoup(demiCoup);
@@ -495,6 +521,39 @@ export function ecranRevue(options: OptionsRevue): Revue {
             : t.rate
           : t.trouveMieux(san(coup.san));
     return [enTete(titre), h('p', {}, texte), h('div', { class: 'actions' }, reponse, arreter), ...(statut === 'calcule' ? [] : [saisieDuCoup()])];
+  }
+
+  /** Un mat raté. La personne le cherche, ou le regarde. */
+  function carteMat({ en, suites }: NonNullable<typeof mat>): Node[] {
+    const { statut, etape } = essai!;
+    const joue = partie.coups[demiCoup - 1];
+    const arreter = bouton(t.revenir, () => aller(demiCoup));
+    const enTete = (texte: string) => h('div', { class: 'titre-coup' }, h('h2', {}, texte));
+    if (statut === 'trouve' || statut === 'reponse') {
+      const coups = suites.find(([premier]) => premier === etape?.uci) ?? suites[0];
+      const [premier, reponse, final] = lireSuite(fenDe(demiCoup - 1), coups).map((e) => san(e.san));
+      return [
+        enTete(statut === 'trouve' ? t.oui(premier) : t.leMat),
+        h('p', {}, en === 1 ? t.faitMat(premier) : t.forceMat(premier, reponse, final)),
+        h('div', { class: 'actions' }, ...(en === 2 ? [bouton(t.voirSuiteMat, () => voirMat(coups))] : []), arreter),
+      ];
+    }
+    const voir = bouton(t.voirMat, () => {
+      essai = { statut: 'reponse' };
+      afficher();
+    });
+    return [
+      enTete(statut === 'rate' ? t.pas(san(etape!.san)) : t.matLa(en)),
+      h('p', {}, statut === 'rate' ? t.pasMat(en) : t.trouveMat(san(joue.san), en)),
+      h('div', { class: 'actions' }, voir, arreter),
+      saisieDuCoup(),
+    ];
+  }
+  function voirMat(coups: string[]): void {
+    essai = null;
+    suite = { genre: 'bonne', etapes: lireSuite(fenDe(demiCoup - 1), coups), index: 1 };
+    afficher();
+    montrerCarte();
   }
 
   /** Pour s'entraîner sans souris ni écran tactile : on écrit le coup. Reste ouvert d'un essai à l'autre. */
@@ -854,6 +913,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
 
   dessinerCoups();
   dessinerJoueurs();
+  if (options.mat && options.place?.mat !== false) chercherMat(options.mat.n, options.mat.en);
   afficher();
 
   return {
@@ -881,7 +941,8 @@ export function ecranRevue(options: OptionsRevue): Revue {
       points = p;
       if (analyse && demiCoup === 0 && !suite && !essai) afficherCarte();
     },
-    place: () => ({ demiCoup, vue }),
+    place: () => ({ demiCoup, vue, mat: !!mat }),
+    montrerCarte,
     echouer(message) {
       etat.replaceChildren(h('p', { role: 'alert' }, message), bouton(t.relancer, options.reessayer));
     },

@@ -561,6 +561,211 @@ textarea {
     grid-row: 1 / span 2;
   }
 }
+.vers-bilan {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  margin: 12px 0 16px;
+  padding: 14px 18px;
+  border: 1px solid var(--trait);
+  border-radius: var(--rayon);
+  background: var(--surface);
+  text-align: left;
+}
+.vers-bilan strong {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* ---------- bilan du compte ---------- */
+.page-bilan h1 {
+  margin: 4px 0 16px;
+  overflow-wrap: anywhere;
+}
+.choix-bilan,
+.dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+.dates[hidden] {
+  display: none;
+}
+.champ {
+  display: grid;
+  gap: 4px;
+}
+.choix-bilan + .erreur-champ {
+  margin-top: 8px;
+}
+.etat-bilan {
+  display: grid;
+  gap: 4px;
+  max-width: 44rem;
+  margin: 18px 0;
+}
+.portee {
+  font-weight: 600;
+}
+.cartes-bilan,
+.colonne-bilan {
+  display: grid;
+  gap: 18px;
+  align-content: start;
+  min-width: 0;
+}
+.cartes-bilan.en-attente {
+  opacity: 0.55;
+}
+.carte-bilan,
+.contenu-carte,
+.cote-ouvertures {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+}
+.carte-bilan {
+  padding: 18px 20px;
+  border: 1px solid var(--trait);
+  border-radius: var(--rayon);
+  background: var(--surface);
+}
+.carte-bilan h2 {
+  margin-bottom: 8px;
+}
+.carte-bilan h3 {
+  margin: 14px 0 2px;
+  font-size: 1rem;
+}
+.carte-bilan p {
+  margin-top: 10px;
+}
+.contenu-carte progress {
+  width: 100%;
+  margin-top: 10px;
+}
+.rangee {
+  border-bottom: 1px solid var(--trait);
+}
+.rangee summary,
+.rangee.sans-partie {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 16px;
+  min-height: 44px;
+  padding: 8px 0;
+}
+.rangee summary {
+  grid-template-columns: minmax(0, 1fr) auto 0.6em;
+  cursor: pointer;
+}
+.rangee summary::-webkit-details-marker {
+  display: none;
+}
+.rangee summary::after {
+  content: '';
+  grid-column: 3;
+  grid-row: 1;
+  width: 0.5em;
+  height: 0.5em;
+  border: solid var(--texte-doux);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg) translate(-2px, -2px);
+  transition: transform 150ms ease-out;
+}
+.rangee[open] > summary::after {
+  transform: rotate(-135deg) translate(-2px, -2px);
+}
+.valeur-rangee {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.sans-partie {
+  color: var(--texte-doux);
+}
+.barre-issues {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 99px;
+}
+.barre-issues > span {
+  flex-basis: 0;
+}
+.barre-issues .gagne {
+  background: var(--bon);
+}
+.barre-issues .nulle {
+  background: var(--texte-doux);
+}
+.barre-issues .perdu {
+  background: var(--erreur);
+}
+.carte-bilan > .barre-issues {
+  height: 14px;
+  margin: 4px 0 8px;
+}
+.issues-ouverture {
+  display: grid;
+  grid-column: 1 / 3;
+  gap: 4px;
+}
+.deux-cotes {
+  display: grid;
+  gap: 8px 40px;
+}
+.carte-bilan .bouton {
+  justify-self: start;
+  margin: 12px 0;
+}
+.parties-bilan {
+  display: grid;
+  margin-bottom: 8px;
+}
+.partie-bilan {
+  display: grid;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--rayon-petit);
+  background: var(--surface-2);
+  text-align: left;
+}
+.parties-bilan li + li {
+  margin-top: 4px;
+}
+.partie-bilan strong {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+@media (hover: hover) {
+  .vers-bilan:hover {
+    background: var(--surface-2);
+  }
+  .rangee summary:hover .nom-rangee {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+}
+@media (min-width: 56.25em) {
+  .cartes-bilan {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cartes-bilan .large {
+    grid-column: 1 / -1;
+  }
+  .deux-cotes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .vide {
   display: grid;
   justify-items: start;
@@ -924,6 +1129,10 @@ progress::-moz-progress-bar {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 2px 14px;
+}
+/* On cherche un mat sans attendre l'analyse : son avancement passe sous le texte. */
+.cherche-mat .etat-analyse {
+  order: 1;
 }
 .a-lui {
   color: var(--texte);

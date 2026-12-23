@@ -337,6 +337,71 @@ const essais = {
     assert.equal(await debordement(page), 0);
     assert.deepEqual(page.erreurs, []);
   },
+  async 'bilan du compte : chiffres, dates, mat raté et retour'() {
+    const page = await nouvelle({ viewport: { width: 390, height: 740 }, isMobile: true, hasTouch: true });
+    page.octobre = OCTOBRE;
+    // Une partie amicale où le mat en 1 a été raté, puis perdue au temps.
+    const ratee = {
+      ...DECEMBRE.games[0], uuid: 'test-mat', rated: false, end_time: 1764700000,
+      pgn: '[ECOUrl "https://www.chess.com/openings/Bishops-Opening-2...Nc6"]\n\n1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. d3 Nxh5 0-1',
+      white: { ...DECEMBRE.games[0].white, username: 'Joueur-Test', result: 'timeout' }, black: { ...DECEMBRE.games[0].black, username: 'Adversaire_M', result: 'win' },
+    };
+    page.decembre = { games: [...DECEMBRE.games, ratee] };
+    await page.goto(`${base}?joueur=joueur-test`);
+    await page.getByRole('button', { name: /Voir mon bilan/ }).click();
+    await page.getByRole('heading', { name: 'Bilan de joueur-test' }).waitFor();
+    await page.getByText(/^4 parties finies, du /).waitFor();
+    await page.getByText(/ce n'est pas assez pour conclure/).first().waitFor();
+    const ligne = (nom) => page.locator('.rangee', { has: page.locator('.nom-rangee', { hasText: nom }) }).first();
+    await page.getByText(/raté sur|ratés sur/).first().waitFor();
+    assert.match(await ligne('Gagnées').innerText(), /Gagnées\s+1$/);
+    assert.match(await ligne('Perdues').innerText(), /Perdues\s+3$/);
+    assert.match(await ligne("Tu n'as plus de temps").innerText(), /1$/);
+    assert.match(await ligne('Défaites au temps').innerText(), /1$/);
+    assert.match(await ligne('Ouverture du fou').innerText(), /0 gagnée, 0 nulle, 1 perdue/);
+    assert.equal(await debordement(page), 0);
+    await page.screenshot({ path: `${captures}/bilan-telephone.png`, fullPage: true });
+
+    // Seulement les parties classées : la partie amicale sort, et l'adresse garde le choix.
+    await page.getByLabel('Parties', { exact: true }).selectOption('classees');
+    await page.getByText(/^3 parties finies/).waitFor();
+    assert.match(page.url(), /bilan=recentes&parties=classees/);
+    await page.getByLabel('Parties', { exact: true }).selectOption('toutes');
+    // Des dates au choix, puis des dates à l'envers.
+    await page.getByLabel('Période').selectOption('dates');
+    assert.equal(await page.getByLabel('Du', { exact: true }).inputValue(), '2025-10-20', 'les dates partent de celles du bilan');
+    // Les parties de test sont dans un mois de 2026, avec des dates de 2025 : on ouvre jusqu'à la fin de 2026.
+    await page.getByLabel('Au', { exact: true }).fill('2026-12-31');
+    await page.getByLabel('Du', { exact: true }).fill('2025-12-01');
+    await page.getByText(/^3 parties finies/).waitFor();
+    await page.getByLabel('Au', { exact: true }).fill('2025-11-01');
+    await page.getByText('La date de fin est avant la date de début.').waitFor();
+    await page.getByLabel('Au', { exact: true }).fill('2026-12-31');
+
+    // Le mat raté se cherche sur le plateau ou au clavier, sans attendre Stockfish.
+    await page.getByText(/1 raté sur/).first().waitFor();
+    await ligne('Mats en 1').locator('summary').click();
+    await page.getByRole('button', { name: /Adversaire_M.*mat en 1, coup 4/ }).click();
+    await page.getByRole('heading', { name: 'Il y avait un mat en 1' }).waitFor();
+    await page.getByText('Écrire le coup au clavier').click();
+    await page.locator('#coup-ecrit').fill('Cf3');
+    await page.keyboard.press('Enter');
+    await page.getByText('Ce coup ne fait pas mat. Essaie encore.', { exact: true }).waitFor();
+    await page.locator('#coup-ecrit').fill('Dxf7');
+    await page.keyboard.press('Enter');
+    await page.getByText('Dxf7# fait mat.', { exact: true }).waitFor();
+    await page.screenshot({ path: `${captures}/bilan-mat.png` });
+    await page.getByRole('button', { name: 'Retour au bilan' }).click();
+    await page.getByRole('button', { name: /Adversaire_M.*mat en 1, coup 4/ }).waitFor();
+    assert.match(page.url(), /bilan=dates&du=2025-12-01&au=2026-12-31/);
+
+    // La même page en anglais, à partir de son adresse.
+    await page.getByRole('button', { name: 'English' }).first().click();
+    await page.getByRole('heading', { name: 'Summary for joueur-test' }).waitFor();
+    await page.getByText(/1 missed out of/).first().waitFor();
+    assert.doesNotMatch(await page.locator('.page-bilan').innerText(), /[éèêàç]|partie|coup /);
+    assert.deepEqual(page.erreurs, []);
+  },
   async 'conseils et flèches : toujours à la personne, jamais à son adversaire'() {
     /** Flèches affichées : couleur du trait et case de départ. Pièces transparentes : la case. */
     const dessins = (page) =>

@@ -17,6 +17,7 @@
   "dependencies": {
     "chess.js": "^1.4.0",
     "chessground": "^9.2.1",
+    "chessops": "^0.15.2",
     "stockfish": "^19.0.2"
   },
   "devDependencies": {
