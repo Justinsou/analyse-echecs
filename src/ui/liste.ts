@@ -1,6 +1,7 @@
 import { texteCadence, type Mois, type PartieChessCom, type PartiesDuMois } from '../lib/chesscom.ts';
 import type { Niveau } from '../lib/evaluation.ts';
 import { lireAnalyse } from '../lib/memoire.ts';
+import { pointsDe, type Classement } from '../lib/points.ts';
 import { T } from '../textes/index.ts';
 import { h, svg } from './dom.ts';
 import { marqueNiveau } from './marque.ts';
@@ -24,7 +25,7 @@ function etatAnalyse(partie: PartieChessCom): HTMLElement {
   return h('span', { class: 'etat comptes' }, marqueNiveau(pire), T().erreurs(total));
 }
 
-function ligne(partie: PartieChessCom, rang: number, nouvelle: boolean, ouvrir: (p: PartieChessCom) => void): HTMLElement {
+function ligne(partie: PartieChessCom, classements: Classement[], rang: number, nouvelle: boolean, ouvrir: (p: PartieChessCom) => void): HTMLElement {
   return h(
     'li',
     { style: `--rang:${rang}` },
@@ -43,6 +44,7 @@ function ligne(partie: PartieChessCom, rang: number, nouvelle: boolean, ouvrir: 
             .filter(Boolean)
             .join(', '),
         ),
+        partie.classee && h('span', { class: 'detail' }, T().liste.classement(partie.classement, pointsDe(partie, classements)?.avant ?? null)),
       ),
       h('span', { class: 'quand' }, T().moment(partie.fin)),
       etatAnalyse(partie),
@@ -161,7 +163,7 @@ function corps(contenu: ContenuListe, actions: Actions): HTMLElement {
     );
   }
 
-  const { parties, variantes } = contenu.contenu;
+  const { parties, variantes, classements } = contenu.contenu;
   const note = variantes
     ? h('p', { class: 'aide' }, t.variantes(variantes))
     : null;
@@ -173,7 +175,7 @@ function corps(contenu: ContenuListe, actions: Actions): HTMLElement {
   const plus = h('button', { type: 'button', class: 'bouton' });
   let montrees = 0;
   const ajouter = () => {
-    ul.append(...parties.slice(montrees, montrees + PAR_PAGE).map((p, i) => ligne(p, i, contenu.suivi.nouvelles.has(p.id), actions.ouvrir)));
+    ul.append(...parties.slice(montrees, montrees + PAR_PAGE).map((p, i) => ligne(p, classements, i, contenu.suivi.nouvelles.has(p.id), actions.ouvrir)));
     montrees = Math.min(parties.length, montrees + PAR_PAGE);
     plus.hidden = montrees >= parties.length;
     plus.textContent = t.plus(parties.length - montrees);

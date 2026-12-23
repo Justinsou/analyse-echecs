@@ -14,6 +14,7 @@ const side = (c: Couleur) => (c === 'white' ? 'White' : 'Black');
 const v = (who: Sujet, you: string, it: string) => (who === 'tu' ? `you ${you}` : `${side(who)} ${it}`);
 const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const typeOf = (type: string) => ({ rapid: 'rapid ', blitz: 'blitz ', bullet: 'bullet ', daily: 'daily ' } as Record<string, string>)[type] ?? '';
 const percent = new Intl.NumberFormat('en-CA', { maximumFractionDigits: 0 });
 const monthFormat = new Intl.DateTimeFormat('en-CA', { month: 'long', year: 'numeric' });
 const dayFormat = new Intl.DateTimeFormat('en-CA', { day: 'numeric', month: 'long' });
@@ -164,6 +165,7 @@ export const en: Textes = {
     analyser: 'Analyze',
     aucuneErreur: 'No mistakes',
     nouvelle: 'New',
+    classement: (after, before) => `Your rating: ${after}${before === null ? '' : after === before ? ', unchanged' : after > before ? `, up ${plural(after - before, 'point')}` : `, down ${plural(before - after, 'point')}`}`,
     avec: { white: 'With White', black: 'With Black' },
     mois: 'Month',
     precedent: 'Previous month',
@@ -286,6 +288,16 @@ export const en: Textes = {
     depart: 'Starting position',
     patience: 'You can already replay the game while it calculates.',
     aRetenir: 'What to remember from this game',
+    coupDesPoints: 'The move that cost you your points',
+    coupTournant: 'The move where the game turned',
+    pointsPerdus: (n) => (n > 1 ? `${n} points lost` : '1 point lost'),
+    passeDe: (type, before, after) => `Your chess.com ${typeOf(type)}rating goes from ${before} to ${after} with this loss.`,
+    basculeA: 'The game turns at ',
+    chute: (before, after) => `. Your winning chances go from ${before} to ${after}, and you never get back to an even game.`,
+    pasUnSeul: 'The points come from the whole loss, not from this move alone.',
+    voirCeCoup: 'See this move',
+    aucunTournant: 'Stockfish does not show a single move that clearly turned this game.',
+    jamaisPerdant: (chances, reason) => `You were not losing. In the last position, you still had a ${chances} chance of winning according to Stockfish.${({ timeout: ' You lost on time.', resigned: ' You resigned.', abandoned: ' You left the game.' } as Record<string, string>)[reason] ?? ''}`,
     sansErreur: (moves) => `No mistakes to review in ${plural(moves, 'move')}.`,
     total: (n, moves) => `${plural(n, 'mistake')} to review in ${plural(moves, 'move')}.`,
     moment: (n, of, when) => {

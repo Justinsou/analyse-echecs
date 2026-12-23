@@ -10,7 +10,7 @@ import { createServer, preview } from 'vite';
 const captures = process.argv[2] ?? 'captures';
 mkdirSync(captures, { recursive: true });
 const vite = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' });
-const { ARCHIVES, DECEMBRE } = await vite.ssrLoadModule('/tests/fixtures.ts');
+const { ARCHIVES, DECEMBRE, OCTOBRE } = await vite.ssrLoadModule('/tests/fixtures.ts');
 await vite.close();
 const serveur = await preview({ preview: { port: 4179 }, logLevel: 'error' });
 const base = 'http://localhost:4179/';
@@ -21,6 +21,7 @@ async function nouvelle(options = {}) {
   const contexte = await nav.newContext({ locale: 'fr-CA', viewport: { width: 1280, height: 860 }, ...options });
   const page = await contexte.newPage();
   page.decembre = DECEMBRE;
+  page.octobre = { games: [] };
   page.erreurs = [];
   page.on('pageerror', (e) => page.erreurs.push(e.message));
   page.on('console', (m) => m.type() === 'error' && !/404|ERR_FAILED/.test(m.text()) && page.erreurs.push(m.text()));
@@ -28,6 +29,7 @@ async function nouvelle(options = {}) {
     const u = r.request().url();
     if (u.includes('/inconnu/')) return r.fulfill({ status: 404, headers: cors, json: { code: 0, message: 'not found' } });
     if (u.endsWith('/archives')) return r.fulfill({ headers: cors, json: ARCHIVES });
+    if (u.endsWith('/2026/10')) return r.fulfill({ headers: cors, json: page.octobre });
     if (u.endsWith('/2026/12')) return r.fulfill({ headers: cors, json: page.decembre });
     return r.fulfill({ headers: cors, json: { games: [] } });
   });
@@ -39,6 +41,7 @@ const analyseFinie = (page) => page.locator('.bilan').waitFor({ state: 'visible'
 const essais = {
   async 'ordinateur : du nom à la première erreur'() {
     const page = await nouvelle();
+    page.octobre = OCTOBRE;
     await page.goto(base);
     await page.screenshot({ path: `${captures}/accueil.png` });
     await page.getByRole('button', { name: 'Voir mes parties' }).click();
@@ -82,6 +85,10 @@ const essais = {
     await page.screenshot({ path: `${captures}/revue-note.png` });
     await page.keyboard.press('Home');
     await page.getByRole('heading', { name: 'À retenir de cette partie' }).waitFor();
+    // Les vrais points perdus viennent du mois d'avant, et le bouton mène au coup.
+    await page.getByText('Ton classement chess.com en rapide passe de 798 à 790 avec cette défaite.').waitFor();
+    // Dans cette partie, l'avantage part petit à petit : le site le dit au lieu de choisir un coup.
+    await page.getByText("Stockfish ne montre pas de coup qui fait clairement basculer cette partie à lui seul.").waitFor();
     await page.screenshot({ path: `${captures}/revue-bilan.png` });
     await page.getByRole('button', { name: 'Première erreur' }).click();
     await page.locator('.carte-coup .bon').waitFor();
@@ -147,6 +154,29 @@ const essais = {
     assert.equal(await page.getByLabel('Ton nom chess.com').inputValue(), '');
     assert.equal(await page.evaluate(() => localStorage.length), 0);
     assert.equal(await debordement(page), 0);
+    assert.deepEqual(page.erreurs, []);
+  },
+  async 'téléphone : le coup qui a coûté les points'() {
+    const page = await nouvelle({ viewport: { width: 390, height: 740 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+    page.octobre = OCTOBRE;
+    await page.goto(`${base}?joueur=joueur-test&mois=2026-10&partie=test-01`);
+    await analyseFinie(page);
+    await page.getByRole('heading', { name: "Le coup qui t'a coûté tes points" }).waitFor();
+    assert.equal(await page.locator('.points-perdus').innerText(), '9 points perdus');
+    await page.getByText('Ton classement chess.com en blitz passe de 799 à 790 avec cette défaite.').waitFor();
+    await page.screenshot({ path: `${captures}/mobile-points.png`, fullPage: true });
+    assert.equal(await debordement(page), 0);
+    const quel = await page.locator('.tournant strong').innerText();
+    // Changer de langue garde les points, sans redemander chess.com.
+    await page.getByRole('button', { name: 'English' }).first().tap();
+    await page.getByRole('heading', { name: 'The move that cost you your points' }).waitFor();
+    await page.getByText('Your chess.com blitz rating goes from 799 to 790 with this loss.').waitFor();
+    await page.getByRole('button', { name: 'Français' }).first().tap();
+    await page.getByRole('button', { name: 'Voir ce coup' }).tap();
+    assert.equal(await page.locator('.carte-coup h2').innerText(), quel);
+    // La liste montre le classement après chaque partie classée.
+    await page.goto(`${base}?joueur=joueur-test&mois=2026-10`);
+    await page.getByText('Ton classement : 790, 9 points de moins').waitFor();
     assert.deepEqual(page.erreurs, []);
   },
   async 'téléphone : exemple, PGN collé et mois vide'() {

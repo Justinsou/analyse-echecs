@@ -17,6 +17,7 @@ import {
 import { garderAnalyse, garderDerniereVue, garderLangue, garderNom, garderRecente, lireAnalyse, lireDerniereVue, lireLangue, lireNom, toutEffacer } from './lib/memoire.ts';
 import { chercherMenaces, coupsSansRaison } from './lib/menaces.ts';
 import { ouvrirMoteur, type Moteur } from './lib/moteur.ts';
+import { aUnePrecedente, pointsDe, type Classement, type Points } from './lib/points.ts';
 import { proposer, type Proposition } from './lib/propositions.ts';
 import { ErreurPgn, estTerminee, finSurEchiquier, lirePgn, lireSuite, type PartieLue } from './lib/partie.ts';
 import { APERCU, CODE_SOURCE } from './reglages.ts';
@@ -359,16 +360,36 @@ function allerPartie(nom: string, mois: Mois | null, p: PartieChessCom): void {
     lien: p.url,
     vue: p.couleur,
     cestToi: true,
+    defaite: p.resultat === 'perdu' ? { raison: p.raison, type: p.typeCadence } : undefined,
     retour: retour(),
-  }));
+  }), p.resultat === 'perdu' && p.classee && mois ? (signal) => chercherPoints(nom, mois, p, signal) : undefined);
+}
+
+/** Nombre de mois lus en plus, au maximum, pour retrouver la partie classée précédente de la même cadence. */
+const MOIS_AVANT = 3;
+
+/** Classement avant et après la partie, ou null si chess.com ne permet pas de l'établir. */
+async function chercherPoints(nom: string, mois: Mois, p: PartieChessCom, signal: AbortSignal): Promise<Points | null> {
+  const tous = joueur?.nom === nom ? joueur.mois : [];
+  const ici = tous.findIndex((m) => cleMois(m) === cleMois(mois));
+  const connus: Classement[] = [];
+  for (const m of ici < 0 ? [mois] : tous.slice(ici, ici + 1 + MOIS_AVANT)) {
+    const cle = `${nom}/${cleMois(m)}`;
+    let lues = moisLus.get(cle);
+    if (!lues) moisLus.set(cle, (lues = await lirePartiesDuMois(nom, m, { signal })));
+    connus.push(...lues.classements);
+    if (aUnePrecedente(p, connus)) return pointsDe(p, connus);
+  }
+  return null;
 }
 
 type Presentation = Omit<OptionsRevue, 'partie' | 'reessayer' | 'evaluer' | 'proposer' | 'place'>;
 
-function allerRevue(partie: PartieLue, id: string | null, presenter: () => Presentation): void {
+function allerRevue(partie: PartieLue, id: string | null, presenter: () => Presentation, lirePoints?: (signal: AbortSignal) => Promise<Points | null>): void {
   const signal = quitterEcran();
   let faite: Analyse | null = null;
   let echec = false;
+  let points: Points | null = null;
   const proposees = new Map<number, Promise<Proposition[]>>();
   const pretes = new Map<number, Proposition[]>();
   function proposerPour(n: number, dejaFait: true): Proposition[] | null;
@@ -391,7 +412,7 @@ function allerRevue(partie: PartieLue, id: string | null, presenter: () => Prese
       partie,
       ...presentation,
       place,
-      reessayer: () => allerRevue(partie, id, presenter),
+      reessayer: () => allerRevue(partie, id, presenter, lirePoints),
       proposer: proposerPour,
       evaluer: async (coups, trait) => {
         const fin = finSurEchiquier(lireSuite(partie.fenDepart, coups).at(-1)!.fen);
@@ -410,10 +431,21 @@ function allerRevue(partie: PartieLue, id: string | null, presenter: () => Prese
     const y = scrollY;
     ecran.detruire();
     ecran = monter(place);
+    if (points) ecran.montrerPoints(points);
     if (faite) ecran.terminer(faite);
     else if (echec) ecran.echouer(T().problemes.moteur);
     scrollTo(0, y);
   };
+
+  // Sans réponse de chess.com, les points ne s'affichent pas : le reste de la page n'en dépend pas.
+  lirePoints?.(signal).then(
+    (p) => {
+      if (signal.aborted || !p) return;
+      points = p;
+      ecran.montrerPoints(p);
+    },
+    () => {},
+  );
 
   const { vue } = presenter();
   const garder = (a: Analyse) => {

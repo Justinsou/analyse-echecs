@@ -8,6 +8,7 @@ import { chances, classer, type Couleur, type Evaluation, type Note } from '../l
 import { conseiller, direCoup, direEffet, expliquerCoupDe, resumer, type Explication } from '../lib/explication.ts';
 import { adresseExercices, LIENS } from '../lib/fiches.ts';
 import { lireCoupEcrit, lireSuite, type EtapeSuite, type PartieLue } from '../lib/partie.ts';
+import { trouverTournant, type Points } from '../lib/points.ts';
 import type { Proposition } from '../lib/propositions.ts';
 import { creerGraphique, type Graphique } from './graphique.ts';
 import { langueActuelle, T, type IdFiche, type Sujet } from '../textes/index.ts';
@@ -25,6 +26,8 @@ export interface OptionsRevue {
   vue: Couleur;
   /** Vrai si `vue` est la personne qui utilise le site : on lui dit « tu ». */
   cestToi: boolean;
+  /** Une partie de chess.com que la personne a perdue : pourquoi, et sa cadence. */
+  defaite?: { raison: string; type: string };
   retour: { texte: string; action: () => void };
   /** Où reprendre, quand on refait l'écran dans une autre langue. */
   place?: Place;
@@ -54,6 +57,8 @@ export interface Revue {
   terminer(analyse: Analyse, nouvelle?: boolean): void;
   /** Les menaces viennent d'être trouvées : l'explication affichée peut devenir plus précise. */
   preciser(analyse: Analyse): void;
+  /** Le classement avant et après la partie vient d'être établi avec chess.com. */
+  montrerPoints(points: Points): void;
   echouer(message: string): void;
   place(): Place;
   detruire(): void;
@@ -72,6 +77,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
   let vue = options.place?.vue ?? options.vue;
   let demiCoup = options.place?.demiCoup ?? 0;
   let analyse: Analyse | null = null;
+  let points: Points | null = null;
   let suite: { genre: 'bonne' | 'mauvaise'; etapes: EtapeSuite[]; index: number } | null = null;
   let essai: Essai | null = null;
   let enTrain = false;
@@ -604,6 +610,32 @@ export function ecranRevue(options: OptionsRevue): Revue {
     ];
   }
 
+  /** Pour une partie perdue : les vrais points perdus, et le coup où elle a basculé. Rien de deviné, et on dit quand aucun coup n'est net. */
+  function blocTournant(): Node[] {
+    const { defaite } = options;
+    if (!defaite || !options.cestToi || vue !== options.vue || !analyse) return [];
+    const tournant = trouverTournant(partie, analyse, options.vue);
+    const perdus = points ? points.avant - points.apres : 0;
+    const texte: Node[] = [];
+    if (tournant.genre === 'coup') {
+      const { n, avant, apres } = tournant;
+      texte.push(
+        h('p', {}, t.basculeA, h('strong', {}, nomDuCoup(n)), t.chute(texteChances(avant), texteChances(apres))),
+        ...(perdus ? [h('p', { class: 'aide' }, t.pasUnSeul)] : []),
+        bouton(t.voirCeCoup, () => (aller(n), montrerCarte())),
+      );
+    } else texte.push(h('p', {}, tournant.genre === 'jamais' ? t.jamaisPerdant(texteChances(tournant.chances), defaite.raison) : t.aucunTournant));
+    return [
+      h(
+        'section',
+        { class: 'tournant' },
+        h('h3', {}, perdus && tournant.genre === 'coup' ? t.coupDesPoints : perdus ? t.pointsPerdus(perdus) : t.coupTournant),
+        ...(perdus && points ? [...(tournant.genre === 'coup' ? [h('p', { class: 'points-perdus' }, t.pointsPerdus(perdus))] : []), h('p', {}, t.passeDe(defaite.type, points.avant, points.apres))] : []),
+        ...texte,
+      ),
+    ];
+  }
+
   function carteBilan(): Node[] {
     if (!analyse) {
       return [h('h2', {}, t.depart), h('p', { class: 'aide' }, t.patience)];
@@ -611,7 +643,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
     const r = resumer(partie, analyse, vue);
     const titre = h('h2', {}, t.aRetenir);
     const siens = partie.coups.filter((c) => c.couleur === vue).length;
-    if (!r.total) return [titre, h('p', {}, t.sansErreur(siens))];
+    if (!r.total) return [titre, ...blocTournant(), h('p', {}, t.sansErreur(siens))];
     const phrases = [t.total(r.total, siens)];
     if (r.moment) phrases.push(r.moment);
     if (r.occasions) phrases.push(t.occasions(r.occasions));
@@ -619,6 +651,7 @@ export function ecranRevue(options: OptionsRevue): Revue {
     const conseil = conseiller(partie, analyse, vue);
     return [
       titre,
+      ...blocTournant(),
       h('p', {}, phrases.join(' ')),
       ...(conseil ? [h('p', { class: 'conseil' }, h('strong', {}, t.conseil), conseil.texte), ...fiche(conseil.fiche)] : []),
       h('p', { class: 'aide' }, t.pires(pires.length)),
@@ -791,6 +824,10 @@ export function ecranRevue(options: OptionsRevue): Revue {
       // On ne touche à la carte que si le coup affiché y gagne quelque chose.
       const m = a.menaces?.[demiCoup];
       if (!avant && !suite && !essai && (m?.contre || m?.pour || m?.fait)) afficherCarte();
+    },
+    montrerPoints(p) {
+      points = p;
+      if (analyse && demiCoup === 0 && !suite && !essai) afficherCarte();
     },
     place: () => ({ demiCoup, vue }),
     echouer(message) {

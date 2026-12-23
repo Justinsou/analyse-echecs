@@ -38,3 +38,25 @@ export const DECEMBRE = {
     },
   ],
 };
+
+/** Le mois d'avant : une partie rapide et une partie blitz sans PGN, que le site ne sait pas analyser mais dont le classement compte, puis une défaite nette. */
+export const OCTOBRE = {
+  games: [
+    {
+      url: 'https://www.chess.com/game/live/0', uuid: 'test-0',
+      time_control: '600', end_time: 1761000000, rated: true, time_class: 'rapid', rules: 'chess',
+      white: joueur('Joueur-Test', 798, 'win'), black: joueur('Adversaire_D', 801, 'resigned'),
+    },
+    {
+      url: 'https://www.chess.com/game/live/00', uuid: 'test-00',
+      time_control: '180', end_time: 1761000100, rated: true, time_class: 'blitz', rules: 'chess',
+      white: joueur('Joueur-Test', 799, 'win'), black: joueur('Adversaire_D', 801, 'resigned'),
+    },
+    {
+      url: 'https://www.chess.com/game/live/01', uuid: 'test-01', 
+      pgn: '[White "Adversaire_E"]\n[Black "Joueur-Test"]\n[Result "1-0"]\n\n1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0\n',
+      time_control: '180', end_time: 1761000900, rated: true, time_class: 'blitz', rules: 'chess',
+      white: joueur('Adversaire_E', 810, 'win'), black: joueur('Joueur-Test', 790, 'checkmated'),
+    },
+  ],
+};

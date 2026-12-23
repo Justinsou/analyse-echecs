@@ -22,6 +22,7 @@ const camp = (c: Couleur): string => (c === 'white' ? 'les Blancs' : 'les Noirs'
 const v = (qui: Sujet, tu: string, ils: string) => (qui === 'tu' ? `tu ${tu}` : `${camp(qui)} ${ils}`);
 const maj = (t: string) => t[0].toUpperCase() + t.slice(1);
 const pluriel = (n: number, un: string, plusieurs = `${un}s`) => `${n} ${n > 1 ? plusieurs : un}`;
+const typeDe = (type: string) => ({ rapid: 'en rapide ', blitz: 'en blitz ', bullet: 'en bullet ', daily: 'en parties quotidiennes ' } as Record<string, string>)[type] ?? '';
 const pourcent = new Intl.NumberFormat('fr-CA', { maximumFractionDigits: 0 });
 const formatMois = new Intl.DateTimeFormat('fr-CA', { month: 'long', year: 'numeric' });
 const formatJour = new Intl.DateTimeFormat('fr-CA', { day: 'numeric', month: 'long' });
@@ -139,6 +140,8 @@ export const fr = {
     analyser: 'Analyser',
     aucuneErreur: 'Aucune erreur',
     nouvelle: 'Nouvelle',
+    classement: (apres: number, avant: number | null) =>
+      `Ton classement : ${apres}${avant === null ? '' : apres === avant ? ', inchangé' : apres > avant ? `, ${pluriel(apres - avant, 'point')} de plus` : `, ${pluriel(avant - apres, 'point')} de moins`}`,
     avec: { white: 'Avec les Blancs', black: 'Avec les Noirs' },
     mois: 'Mois',
     precedent: 'Mois précédent',
@@ -267,6 +270,18 @@ export const fr = {
     depart: 'Position de départ',
     patience: 'Tu peux déjà rejouer la partie pendant que ça calcule.',
     aRetenir: 'À retenir de cette partie',
+    // Une partie perdue sur chess.com : les vrais points perdus, et le coup où ça bascule.
+    coupDesPoints: "Le coup qui t'a coûté tes points",
+    coupTournant: 'Le coup où la partie a basculé',
+    pointsPerdus: (n: number) => (n > 1 ? `${n} points perdus` : '1 point perdu'),
+    passeDe: (type: string, avant: number, apres: number) => `Ton classement chess.com ${typeDe(type)}passe de ${avant} à ${apres} avec cette défaite.`,
+    basculeA: 'La partie bascule à ',
+    chute: (avant: string, apres: string) => `. Tes chances de gagner passent de ${avant} à ${apres}, et tu ne reviens plus à égalité.`,
+    pasUnSeul: 'Les points viennent de la défaite au complet, pas de ce coup à lui seul.',
+    voirCeCoup: 'Voir ce coup',
+    aucunTournant: 'Stockfish ne montre pas de coup qui fait clairement basculer cette partie à lui seul.',
+    jamaisPerdant: (chances: string, raison: string) =>
+      `Tu n'étais pas en train de perdre. À la dernière position, tu avais encore ${chances} de chances de gagner selon Stockfish.${({ timeout: ' Tu as perdu au temps.', resigned: ' Tu as abandonné.', abandoned: ' Tu as quitté la partie.' } as Record<string, string>)[raison] ?? ''}`,
     sansErreur: (coups: number) => `Aucune erreur à revoir sur ${pluriel(coups, 'coup')}.`,
     total: (n: number, coups: number) => `${pluriel(n, 'erreur')} à revoir sur ${pluriel(coups, 'coup')}.`,
     moment: (n: number, sur: number, quand: 'debut' | 'milieu' | 'fin') => {

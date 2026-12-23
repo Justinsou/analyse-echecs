@@ -3,6 +3,7 @@
 // Les appels se font un à la fois, comme la documentation le demande.
 import { T } from '../textes/index.ts';
 import type { Couleur } from './evaluation.ts';
+import type { Classement } from './points.ts';
 
 const RACINE = 'https://api.chess.com/pub/player';
 
@@ -20,7 +21,10 @@ export interface PartieChessCom {
   /** Code de chess.com, comme « checkmated ». */
   raison: string;
   adversaire: { nom: string; classement: number };
+  /** Classement du joueur après la partie. */
   classement: number;
+  /** Faux pour une partie amicale, qui ne change pas le classement. */
+  classee: boolean;
 }
 
 export interface Mois {
@@ -128,22 +132,26 @@ interface PartieBrute {
   time_control: string;
   time_class: string;
   rules: string;
+  rated?: boolean;
   white: JoueurBrut;
   black: JoueurBrut;
 }
 
 const NULLES = new Set(['agreed', 'repetition', 'stalemate', 'insufficient', '50move', 'timevsinsufficient']);
 
+const couleurDe = (brute: PartieBrute, nom: string): Couleur => (brute.white.username.toLowerCase() === nom.toLowerCase() ? 'white' : 'black');
+const idDe = (brute: PartieBrute) => brute.uuid ?? brute.url;
+
 export function convertirPartie(brute: PartieBrute, nom: string): PartieChessCom | null {
   // Les variantes (chess960, bughouse, etc.) ont d'autres règles : le site ne les analyse pas.
   if (brute.rules !== 'chess' || !brute.pgn) return null;
-  const couleur: Couleur = brute.white.username.toLowerCase() === nom.toLowerCase() ? 'white' : 'black';
+  const couleur = couleurDe(brute, nom);
   const moi = brute[couleur];
   const autre = brute[couleur === 'white' ? 'black' : 'white'];
   const resultat = moi.result === 'win' ? 'gagne' : NULLES.has(moi.result) ? 'nulle' : 'perdu';
   const code = resultat === 'gagne' ? autre.result : moi.result;
   return {
-    id: brute.uuid ?? brute.url,
+    id: idDe(brute),
     url: brute.url,
     pgn: brute.pgn,
     fin: brute.end_time * 1000,
@@ -154,6 +162,7 @@ export function convertirPartie(brute: PartieBrute, nom: string): PartieChessCom
     raison: code,
     adversaire: { nom: autre.username, classement: autre.rating },
     classement: moi.rating,
+    classee: brute.rated === true,
   };
 }
 
@@ -178,6 +187,8 @@ export interface PartiesDuMois {
   variantes: number;
   /** Moment où chess.com a mis cette liste à jour, s'il le dit. */
   maj: number | null;
+  /** Classement après chaque partie classée, même celles que le site ne sait pas analyser. Les variantes ont leur propre classement. */
+  classements: Classement[];
 }
 
 /** Parties d'un mois, de la plus récente à la plus ancienne. */
@@ -187,5 +198,8 @@ export async function lirePartiesDuMois(nom: string, mois: Mois, options: Option
   const brutes = donnees.games ?? [];
   const parties = brutes.map((b) => convertirPartie(b, nom)).filter((p) => p !== null);
   parties.sort((a, b) => b.fin - a.fin);
-  return { parties, variantes: brutes.length - parties.length, maj: lu.maj };
+  const classements = brutes
+    .filter((b) => b.rules === 'chess' && b.rated === true)
+    .map((b) => ({ id: idDe(b), fin: b.end_time * 1000, type: b.time_class, apres: b[couleurDe(b, nom)].rating }));
+  return { parties, variantes: brutes.length - parties.length, maj: lu.maj, classements };
 }

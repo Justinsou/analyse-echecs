@@ -934,6 +934,25 @@ progress::-moz-progress-bar {
 .actions:empty {
   display: none;
 }
+.tournant {
+  width: 100%;
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 14px;
+  border-radius: var(--rayon-petit);
+  background: var(--surface-2);
+}
+.tournant h3 {
+  margin: 0;
+  font: 400 1.25rem/1.25 var(--police-titre);
+  text-wrap: balance;
+}
+.points-perdus {
+  color: var(--grosse);
+  font: 400 2rem/1.1 var(--police-titre);
+  font-variant-numeric: lining-nums;
+}
 .conseil {
   padding: 10px 12px;
   border-radius: var(--rayon-petit);
